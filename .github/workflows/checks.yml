@@ -32,3 +32,12 @@ jobs:
           persist-credentials: false
       - name: Открытые источники для стартовых тем
         run: python3 -m tools.check_sources
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Сборка, запуск START.cmd и перезапуск из архива
+        run: python -X utf8 -m tests.release_smoke
