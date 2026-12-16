@@ -22,3 +22,13 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check playwright==1.56.0
           .venv/bin/python -m tests.browser_smoke
+  public-sources:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sources]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Открытые источники для стартовых тем
+        run: python3 -m tools.check_sources
