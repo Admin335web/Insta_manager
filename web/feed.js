@@ -18,9 +18,20 @@ function setFilter(i) {
     cards();
 }
 
+let originFilter = "";
+function originSwitch() {
+    const groups = [["", "Все записи"], ["network", "Из сети"], ["manual", "Вручную"], ["archive", "Архив"]];
+    return '<select aria-label="Происхождение" id="originFilter" onchange="originFilter=this.value;limit=15;cards()">' +
+        groups.map(([key, name])=>{
+            const total = p.videos.filter(v=>(!key || v.origin === key) && !p.hidden.includes(v.url)).length;
+            return '<option value="' + key + '" ' + (key === originFilter ? 'selected' : '') + '>' +
+                name + ' · ' + total + '</option>';
+        }).join('') + '</select>';
+}
+
 function feed() {
     let msg = state.warning || (state.offline ? 'Автономный режим · поиск отключён' : busy() ? 'Ищем новые видео…' : !p.last ? p.auto ? 'Запускаем поиск…' : 'Автопоиск выключен' : p.log?.some((x)=>typeof x[1] === 'number') ? 'Поиск ' + time(p.last) + ' · новых ' + p.added : 'Источники не ответили · показаны сохранённые материалы');
-    app.innerHTML = heading('Что снять сегодня?', p.topic + '  /  ' + p.market, btn('Добавить ссылку', 'add()', '', 'link') + (state.offline ? '' : btn(busy() ? 'Идёт поиск' : 'Найти сейчас', 'refresh()', 'primary', 'search'))) + '<div class="bar"><div class="tags">' + options() + '</div><div class="line"><div class="search">' + icon('search') + '<input type="search" aria-label="Поиск по ленте" placeholder="Поиск по ленте" value="' + esc(term) + '" oninput="term=this.value;cards()"></div><select aria-label="Сортировка" id="sort" onchange="sort=this.value;cards()"><option value="default">Подборка</option><option value="recent">Сначала новые</option><option value="growth">По приросту в час</option><option value="top">По просмотрам</option><option value="reaction">По лайкам</option></select></div></div><div class="row status">' + btn('План на неделю', 'planWeek()', 'action', 'grid') + ' &nbsp; ' + esc(msg) + ' · ' + btn('Источники', "go(\'settings\')", 'ghost') + '</div><section id="cards"></section><div class="bottom">Архив содержит публичные примеры, найденные 13 декабря 2026 года. Цифры из поисковой выдачи могли измениться. Метки «Из сети» относятся к последнему получению данных. Сценарии — предложения для вашей съёмки.</div>';
+    app.innerHTML = heading('Что снять сегодня?', p.topic + '  /  ' + p.market, btn('Добавить ссылку', 'add()', '', 'link') + (state.offline ? '' : btn(busy() ? 'Идёт поиск' : 'Найти сейчас', 'refresh()', 'primary', 'search'))) + '<div class="bar"><div class="tags">' + options() + '</div><div class="line"><div class="search">' + icon('search') + '<input type="search" aria-label="Поиск по ленте" placeholder="Поиск по ленте" value="' + esc(term) + '" oninput="term=this.value;cards()"></div>' + originSwitch() + '<select aria-label="Сортировка" id="sort" onchange="sort=this.value;cards()"><option value="default">Подборка</option><option value="recent">Сначала новые</option><option value="growth">По приросту в час</option><option value="top">По просмотрам</option><option value="reaction">По лайкам</option></select></div></div><div class="row status">' + btn('План на неделю', 'planWeek()', 'action', 'grid') + ' &nbsp; ' + esc(msg) + ' · ' + btn('Источники', "go(\'settings\')", 'ghost') + '</div><section id="cards"></section><div class="bottom">Архив содержит публичные примеры, найденные 13 декабря 2026 года. Цифры из поисковой выдачи могли измениться. Метки «Из сети» относятся к последнему получению данных. Сценарии — предложения для вашей съёмки.</div>';
     $('#sort').value = sort;
     cards();
 }
@@ -70,21 +81,23 @@ function planWeek() {
             i
         })).filter((v)=>!p.hidden.includes(v.url) && !p.saved[v.url]);
     const chosen = [], authors = new Set, formats = new Set;
-    const ordered = prioritize(visible);
-    for(let step = 0; step < 3; step++)for (let v of ordered){
-        if (chosen.length >= 5 || chosen.includes(v) || step < 2 && authors.has(authorName(v)) || step === 0 && formats.has(mechanic(v))) continue;
-        chosen.push(v);
-        authors.add(authorName(v));
-        formats.add(mechanic(v));
+    for (const archive of [false, true]) {
+        const ordered = prioritize(visible.filter(v=>(v.origin === "archive") === archive));
+        for(let step = 0; step < 3; step++)for (let v of ordered){
+            if (chosen.length >= 5 || chosen.includes(v) || step < 2 && authors.has(authorName(v)) || step === 0 && formats.has(mechanic(v))) continue;
+            chosen.push(v);
+            authors.add(authorName(v));
+            formats.add(mechanic(v));
+        }
     }
-    show('План на неделю', '<p>До пяти идей для проекта «' + esc(p.name) + '». Учитываем тему, превышение нормы, готовность сценария, дату и разнообразие приёмов. Сохранённые и скрытые ролики исключены.</p>' + (chosen.length ? chosen.map((v)=>'<div class="listrow"><div><h3>' + esc(ideaFor(v, 0).title) + '</h3><p>' + esc(ideaFor(v, 0).hook) + '</p><small>' + esc(v.source + ' · ' + v.author + ' · ' + (v.origin === 'archive' ? 'Архив' : date(v.date))) + '</small></div>' + btn('Сценарий', 'openIdea(' + v.i + ')', 'action') + '</div>').join('') : '<p class="notice">Пока нет новых примеров. Можно начать со своей темы.</p>') + '<div class="space"></div>' + btn('Сценарий по теме', 'draft()', '', 'pen'));
+    show('План на неделю', '<p>До пяти идей для проекта «' + esc(p.name) + '». План охватывает весь проект. Сначала идут найденные и добавленные видео, затем примеры из архива. Сохранённые и скрытые ролики исключены.</p>' + (chosen.length ? chosen.map((v)=>'<div class="listrow"><div><h3>' + esc(ideaFor(v, 0).title) + '</h3><p>' + esc(ideaFor(v, 0).hook) + '</p><small>' + esc(v.source + ' · ' + v.author + ' · ' + (v.origin === 'archive' ? 'Архив' : date(v.date))) + '</small></div>' + btn('Сценарий', 'openIdea(' + v.i + ')', 'action') + '</div>').join('') : '<p class="notice">Пока нет новых примеров. Можно начать со своей темы.</p>') + '<div class="space"></div>' + btn('Сценарий по теме', 'draft()', '', 'pen'));
 }
 
 function cards() {
     let rows = p.videos.map((v, i)=>({
             ...v,
             i
-        })).filter((v)=>!p.hidden.includes(v.url) && (filter === 'Все' || v.source === filter) && [
+        })).filter((v)=>!p.hidden.includes(v.url) && (!originFilter || v.origin === originFilter) && (filter === 'Все' || v.source === filter) && [
             v.title,
             v.author,
             v.format,

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from projects import initial, merge, observe, HOUR
-from sources import Instagram, item, now, search
+from sources import Instagram, item, now, search, related_reels
 from studio import Studio, make_server
 
 
@@ -101,6 +101,16 @@ class HttpTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
+    def test_reel_links_do_not_inherit_parent_metrics(self):
+        source = item("YouTube", "https://example.org/story", "Title", "Somebody", now(), 10000)
+        link = video(10)["url"]
+        reels = related_reels(link + " " + link, source)
+        self.assertEqual(len(reels), 1)
+        self.assertEqual(reels[0]["via"], source["url"])
+        self.assertIsNone(reels[0]["views"])
+        self.assertIsNone(reels[0]["date"])
+        self.assertEqual(reels[0]["url"], link)
+
     def test_growing_series_and_reset(self):
         row = {}
         for elapsed in (0, 0.5, 6):

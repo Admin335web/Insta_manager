@@ -113,6 +113,7 @@ async function api(action = 'data', body = {}, redraw = true) {
 }
 
 function go(n) {
+    originFilter = '';
     if (rendering) return toast('Сначала завершите сборку видео');
     tab = n;
     filter = 'Все';
@@ -123,6 +124,7 @@ function go(n) {
 }
 
 async function selectProject(id) {
+    originFilter = '';
     if (rendering) return;
     editing = '';
     tab = 'feed';

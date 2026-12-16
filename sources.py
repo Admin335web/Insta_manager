@@ -56,6 +56,22 @@ def item(source, url, title, author, date, v=None, l=None, c=None):
         return None
     return dict(source=source, url=object_url(url), title=clean(title), author=clean(author, 74) or 'Автор не указан', date=iso(date), views=number(v), likes=number(l), comments=number(c), updated=now(), origin='network')
 
+def related_reels(description, parent):
+    """Сохраняем ссылку отдельно. Статистика родительского ролика ей не принадлежит."""
+    if not description or not parent:
+        return []
+    codes = re.findall(r"https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?reel/([\w-]{7,20})(?![\w-])",
+                       description, re.ASCII)
+    rows = []
+    for code in list(dict.fromkeys(codes))[:4]:
+        row = item("Instagram", f"https://www.instagram.com/reel/{code}/", parent["title"],
+                   "Автор не указан", None)
+        row["via"] = parent["url"]
+        row["note"] = "Ссылка из описания на " + parent["source"] + ". Заголовок относится к источнику. Проверьте Reel."
+        rows.append(row)
+    return rows
+
+
 def youtube(channel):
     if not re.fullmatch('UC[\\w-]{22}', channel):
         return []
@@ -70,6 +86,7 @@ def youtube(channel):
             continue
         stat = e.find('.//{*}statistics')
         out.append(item('YouTube', 'https://www.youtube.com/watch?v=' + vid, e.findtext('{*}title'), e.findtext('{*}author/{*}name'), e.findtext('{*}published'), stat.get('views') if stat is not None else None))
+        out.extend(related_reels(e.findtext('.//{*}description'), out[-1]))
     return out
 
 def daily(query):
@@ -96,6 +113,7 @@ def peer(query):
         if not object_url(url):
             continue
         out.append(item('PeerTube', url, v.get('name'), (v.get('channel') or {}).get('displayName'), v.get('publishedAt') or v.get('originallyPublishedAt'), v.get('views'), v.get('likes'), v.get('comments')))
+        out.extend(related_reels(v.get("description"), out[-1]))
     return out
 
 def instagram_links(query):

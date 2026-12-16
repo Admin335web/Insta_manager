@@ -5,6 +5,7 @@ import threading
 
 from playwright.sync_api import sync_playwright, expect
 from studio import make_server
+from tools.pack import ROOT, portable
 
 
 def check(page, root, tmp):
@@ -13,6 +14,9 @@ def check(page, root, tmp):
     page.set_default_timeout(8000)
     page.goto(root)
     expect(page.locator(".card")).to_have_count(8)
+    page.locator("#originFilter").select_option("network")
+    expect(page.locator(".card")).to_have_count(0)
+    page.locator("#originFilter").select_option("")
     page.get_by_role("button", name="Instagram", exact=True).click()
     expect(page.locator(".card")).to_have_count(2)
     page.get_by_role("button", name="План на неделю").click()
@@ -42,9 +46,13 @@ def check(page, root, tmp):
     head = artifact.read_bytes()[:32]
     assert artifact.stat().st_size > 500 and (b"ftyp" in head or head[:4] == bytes.fromhex("1a45dfa3"))
     print("Видео", artifact.suffix, artifact.stat().st_size)
+    page.locator("#files").set_input_files(str(artifact))
+    expect(page.get_by_text(artifact.name, exact=True)).to_be_visible()
+    assert page.evaluate("[assets[0].el.videoWidth, assets[0].el.videoHeight]") == [1080, 1920]
 
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="Обзор", exact=True).click()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_role("button", name="Новый проект").click()
     page.locator("#newtopic").fill("Керамика")
     page.get_by_role("button", name="Создать и найти").click()
@@ -65,6 +73,23 @@ def check(page, root, tmp):
     assert not errors, errors
 
 
+def check_files(browser, tmp):
+    standalone = tmp / "Instagramolog.html"
+    standalone.write_text(portable(), "utf-8")
+    for document in (ROOT / "index.html", standalone):
+        page = browser.new_page()
+        page.route("https://**/*", lambda route: route.abort())
+        page.goto(document.as_uri())
+        expect(page.locator(".card")).to_have_count(8)
+        page.locator(".card").first.get_by_role("button", name="Сценарий").click()
+        page.get_by_role("button", name="Взять в работу").click()
+        expect(page.locator("dialog")).not_to_be_visible()
+        page.reload()
+        page.get_by_role("button", name="Идеи", exact=True).click()
+        expect(page.locator("#app .listrow")).to_have_count(1)
+        page.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp, make_server(0, temp, offline=True) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -73,6 +98,7 @@ def main():
                 browser = pw.chromium.launch(channel="chrome", headless=True)
                 try:
                     check(browser.new_page(), "http://" + server.addr + "/", Path(temp))
+                    check_files(browser, Path(temp))
                 finally:
                     browser.close()
         finally:
