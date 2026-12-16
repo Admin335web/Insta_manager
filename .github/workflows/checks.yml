@@ -1,0 +1,24 @@
+name: Проверки проекта
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Сервер и источники
+        run: python3 -m unittest discover -s tests -v
+      - name: Каталог, сценарии и расчёты
+        run: node --test tests/web.test.cjs
+      - name: Браузер и экспорт видео
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check playwright==1.56.0
+          .venv/bin/python -m tests.browser_smoke
