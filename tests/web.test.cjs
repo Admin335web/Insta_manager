@@ -107,3 +107,18 @@ test('Ручное добавление во время поиска и сохр
     await run('pin(0)');
     assert.equal(run('Object.keys(JSON.parse(localStorage.getItem(STORE)).projects.at(-1).saved).length'),1);
 });
+
+test('Рейтинг не превращает пропуски в нули и использует недавнюю выборку',()=>{
+    const run=client();
+    run(`const d=new Date().toISOString(), data=[{views:9999,likes:null,date:d},
+      {views:null,likes:500,date:"2016-02-02"},
+      {views:null,likes:4,date:d},{views:null,likes:19,date:d}]`);
+    assert.equal(run('rankedGroup(data).metric'),'likes');
+    assert.equal(run('rankedGroup(data).ordered[0].likes'),19);
+    assert.equal(run('rankedGroup(data).ordered.length'),2);
+    assert.equal(run('rankedGroup(data.slice(0,2))'),null);
+    assert.equal(run('rankedGroup([{views:0},{views:0}])'),null);
+    assert.equal(run('rankedGroup([{views:6},{views:8}]).useRecent'),false);
+    assert.equal(run('sheetURL("../projects.json")'),'');
+    assert.match(run('filmCount({likes:1000,approximate:["likes"]},"likes")'),/^≈/);
+});

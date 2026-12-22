@@ -5,6 +5,7 @@ function mechanic(v) {
 }
 
 function ideaFor(v, n) {
+    if (!n && discoveryEnabled() && videoPlan(v)) return planScript(videoPlan(v));
     let word = p.topic.split(/[,;·]/)[0].slice(0, 55), what = v.title || word, q = mechanic(v);
     let opts = [
         [
@@ -122,6 +123,7 @@ function editIdea(v) {
 }
 
 function renderIdea() {
+    if (discoveryEnabled() && (state.searchConnected || script.directions || script.board)) return renderStoryboard();
     let v = cur, k = mechanic(v);
     hooks = [
         script.hook,
@@ -152,6 +154,7 @@ function setHook(i) {
 }
 
 function readScript() {
+    if ($('#story-editor') && discoveryEnabled() && dialog.querySelector('#story-editor')) return readStoryboard();
     return {
         title: field('sTitle'),
         hook: field('sHook'),
@@ -236,6 +239,7 @@ const saved = ()=>Object.entries(p.saved).sort((a, b)=>b[1].time - a[1].time);
 
 function savedView() {
     let rows = saved();
+    if (discoveryEnabled() && (state.searchConnected || p.research)) return proposalsView(rows);
     if (discoveryEnabled() && !rows.length) {
         const text=p.blank&&!p.videos.length?'Начните с поиска авторов по своей теме. В этой вкладке будут храниться заметки и сценарии.':
             'Сохраните ролик кнопкой с закладкой или напишите собственный сценарий по теме проекта.';

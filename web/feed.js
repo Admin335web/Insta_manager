@@ -112,7 +112,15 @@ function cards() {
         let k = sort === 'top' ? 'views' : 'likes';
         rows.sort((a, b)=>(b[k] ?? -1) - (a[k] ?? -1));
     } else rows = prioritize(rows);
-    if (discoveryEnabled()) return renderVideoList(rows);
+    if (discoveryEnabled()) {
+        const excluded=new Set(p.discovery?.excluded||[]);
+        rows=rows.filter(v=>v.source!=='Instagram'||v.origin==='manual'||!excluded.has(authorName(v)));
+        if(sort==='default' && p.research?.urls) {
+            const latest=new Set(p.research.urls);
+            rows.sort((a,b)=>Number(latest.has(b.url))-Number(latest.has(a.url)));
+        }
+        return renderVideoList(rows);
+    }
     let out = rows.slice(0, limit).map((v)=>{
         let id = v.url.match(/youtube\.com\/watch\?v=([\w-]{11})/), save = p.saved[v.url], m = mechanic(v);
         let bg = id && !state.offline ? '<img referrerpolicy="no-referrer" loading="lazy" alt="" src="https://i.ytimg.com/vi/' + id[1] + '/hqdefault.jpg" onload="if(this.naturalWidth>150)this.style.opacity=1">' : '';
@@ -136,11 +144,12 @@ function feedWorkspace(msg) {
     }
     const hasVideos = p.videos.some(v=>!p.hidden.includes(v.url));
     const query = encodeURIComponent('site:instagram.com/reel/ '+(p.effective||p.query));
-    const search = `<button type="button" class="primary" onclick="refresh()" ${busy()?'disabled':''}>
+    const search = researchAction() || `<button type="button" class="primary" onclick="refresh()" ${busy()?'disabled':''}>
         ${icon('search')}${busy()?'Ищем ролики…':'Искать ролики'}</button>`;
     const header = heading('Ролики','',btn('Добавить ссылку','add()','','link')+search);
-    const status = busy()||p.last||state.warning?`<p class="note feed-notice" role="status">${esc(msg)}</p>`:'';
+    const status = researchStatus() + (busy()||(!p.research && p.last)?`<p class="note feed-notice" role="status">${esc(msg)}</p>`:'') + performanceView();
     const helpers=`<div class="feed-tools">
+        ${canResearch()&&!videoJob()?btn('Обновить источники','refresh()','ghost','history'):''}
         <a class="source" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${query}">Reels в Google${icon('out')}</a>
         <a class="source" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${encodeURIComponent((p.effective||p.query)+' shorts')}">Shorts в YouTube${icon('out')}</a>
         ${btn('Импорт CSV','csvDialog()','ghost','down')}
@@ -148,12 +157,13 @@ function feedWorkspace(msg) {
     </div>`;
     if (!hasVideos) {
         const accountList=p.handles||[];
-        const text=state.instagram ?
+        const text=canResearch()?'Поиск проверяет публичные ролики по теме и выбранным авторам. При закрытых счётчиках рейтинг может быть неполным.':state.instagram ?
           'При поиске проверим доступные публикации выбранных аккаунтов и открытые источники.' :
           'Поиск проверяет открытые источники. Для автоматического сбора Reels из профилей нужен доступ к Meta.';
         app.innerHTML = header + status + `<section class="feed-lead">
+            ${videoJob()||p.research?.time?'':`
             <h2>${busy()?'Проверяем источники':p.last?'Новых роликов не найдено':'В подборке пока нет роликов'}</h2>
-            <p>${text}</p>
+            <p>${text}</p>`}
             ${helpers}
           </section>
           ${accountList.length ? `<section class="reel-origins">
@@ -181,7 +191,7 @@ function feedWorkspace(msg) {
         </div></div><section id="cards"></section>
         <div class="feed-foot">${btn('План на неделю','planWeek()','action','grid')}${btn('Идея без ролика','draft()','ghost','pen')}</div>
         ${helpers}
-        <p class="note">${state.instagram?'Просмотры и реакции доступны не для всех публикаций.':'Для автоматического сбора Reels из профилей нужен доступ к Meta.'}
+        <p class="note">${state.instagram?'Просмотры и реакции доступны не для всех публикаций.':'Открытый поиск показывает доступные публикации. Полный список роликов автора может быть недоступен.'}
          Сравнение с обычным уровнем автора доступно при наличии статистики ещё по 10 его роликам.</p>`;
     $('#sort').value=sort;
     cards();
@@ -212,8 +222,9 @@ function renderVideoList(rows) {
         const perf=signal(v);
         const higher=perf.outlier ? `<strong class="outperform" title="${esc(perf.text)}">${perf.ratio.toLocaleString('ru-RU',{maximumFractionDigits:1})}× к норме</strong>`:'';
         let metrics=`<span title="Просмотры">${icon('eye')}${nf(v.views)}</span>`;
-        if (v.likes!=null) metrics+=`<span title="Лайки">${icon('heart')}${nf(v.likes)}</span>`;
-        const provenance = v.origin==='manual'?'Вручную':v.origin==='archive'?'Архив':'Из сети';
+        if (v.likes!=null) metrics+=`<span title="Лайки">${icon('heart')}${filmCount(v,'likes')}</span>`;
+        if (v.comments!=null) metrics+=`<span title="Комментарии">Комм. ${filmCount(v,'comments')}</span>`;
+        const provenance = v.origin==='manual'?'Вручную':v.origin==='archive'?'Архив':v.provider==='reel'?'Reel':v.provider==='shorts'?'Shorts':'Из сети';
         const caption=[v.source, v.author, v.date?date(v.date):'',provenance].filter(Boolean).join(' · ');
         return `<article class="clip-row">
             <a class="video-info" target="_blank" rel="noopener noreferrer" href="${esc(v.url)}">

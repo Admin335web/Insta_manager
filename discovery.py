@@ -49,12 +49,18 @@ def ask(topic, market, token, exclude=()):
         "input": json.dumps({"topic": topic, "market": market,
                              "exclude_domains": list(exclude)[:20]}, ensure_ascii=False)
     }
-    conn = http.client.HTTPSConnection("api.openai.com", timeout=85)
+    return respond(payload, token)
+
+
+def respond(payload, token):
+    picture = any(t.get("type") == "image_generation" for t in payload.get("tools", []))
+    conn = http.client.HTTPSConnection("api.openai.com", timeout=210 if picture else 85)
     try:
         conn.request("POST", "/v1/responses", body=json.dumps(payload).encode(),
                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
         res = conn.getresponse()
-        raw = res.read(4_000_001)
+        limit = 24_000_000 if picture else 4_000_000
+        raw = res.read(limit + 1)
         if res.status != 200:
             message = {
                 401: "Ключ поиска недействителен или истёк. Обновите его в приложении.",
@@ -62,8 +68,15 @@ def ask(topic, market, token, exclude=()):
                 429: "Достигнут лимит поиска или частоты запросов. Проверьте расход и повторите позже.",
                 400: "Сервис отклонил параметры поиска. Проверьте доступность модели и веб-поиска.",
             }.get(res.status, "Сервис поиска временно недоступен.")
+            if picture and res.status in (400, 403):
+                message = "Генерация иллюстраций недоступна. Проверьте доступ проекта к модели изображений."
+                try:
+                    if "policy" in str(json.loads(raw).get("error", {}).get("code", "")):
+                        message = "Сервис отклонил этот сюжет. Измените описание кадров."
+                except (ValueError, TypeError, AttributeError):
+                    pass
             raise SearchError(message + f" (HTTP {res.status})")
-        if len(raw) > 4_000_000:
+        if len(raw) > limit:
             raise SearchError("Ответ слишком большой. Уточните запрос.")
         return json.loads(raw)
     except (OSError, http.client.HTTPException, ValueError):

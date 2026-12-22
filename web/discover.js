@@ -1,6 +1,12 @@
 // The form has no preset account sources. Only the server talks to the search provider.
 let newLookup = false, submittingLookup = false, activeList = 'all', lookupPoll = 0;
-let profileOrder = '', profileFilter = '', lookupDraft = null;
+let profileOrder = '', profileFilter = '', lookupDraft = null, includeVideos = true;
+try { includeVideos = localStorage.getItem('instagramolog-videos') !== 'off'; } catch {}
+
+function setVideoSearch(value) {
+    includeVideos = value;
+    try { localStorage.setItem('instagramolog-videos',value?'on':'off'); } catch {}
+}
 
 function discoveryEnabled() {
     return !STANDALONE && state && !state.offline;
@@ -22,7 +28,7 @@ function resetLookup() {
 }
 
 function topicHistory() {
-    return state.projects.filter(q => !q.blank)
+    return state.projects.filter(q => !q.blank || Object.keys(q.saved).length)
         .sort((a,b) => (b.discovery?.started || 0) - (a.discovery?.started || 0));
 }
 
@@ -118,8 +124,8 @@ function lookupPage() {
     const topic = lookupDraft?.topic ?? record?.topic ?? (!newLookup && !p.blank && p.handles?.length ? p.topic : '');
     const market = lookupDraft?.market ?? record?.market ?? '';
 const header = `<section class="lookup">
-        <h1>${hasWork?'Поиск аккаунтов':'Кого ищем в Instagram?'}</h1>
-        ${hasWork?'':'<p class="intro">Введите тему или опишите, какие авторы и компании вам нужны.</p>'}
+        <h1>${hasWork?'Поиск аккаунтов':'Что ищем в Instagram?'}</h1>
+        ${hasWork?'':'<p class="intro">Укажите тему и страну. Найдём авторов, ролики по теме и идеи для съёмки.</p>'}
         <form id="finder" class="lookup-form" oninput="keepLookup()" onsubmit="event.preventDefault();startLookup()">
           <label class="topic-input"><span>Тема</span><span class="lookup-box">${icon('search')}
             <input aria-label="Тема поиска" autocomplete="off" type="search" id="subject" minlength="2" maxlength="90" required value="${esc(topic)}" placeholder="Тема, авторы или компании" ${running?'readonly':''}></span></label>
@@ -127,8 +133,9 @@ const header = `<section class="lookup">
             <input aria-label="Страна или город" autocomplete="off" type="search" id="place" maxlength="70" value="${esc(market)}" placeholder="Страна или город" ${running?'readonly':''}></span></label>
           <button id="find-now" type="submit" class="primary" aria-label="${running?'Идёт поиск':'Найти аккаунты'}" ${job?'disabled':''}>${running?'Ищем…':'Найти<span> аккаунты</span>'}</button>
         </form>
+        ${state.searchConnected?`<label class="with-films"><input type="checkbox" id="with-films" ${includeVideos?'checked':''} ${job?'disabled':''} onchange="setVideoSearch(this.checked)">Сразу найти ролики и идеи</label>`:''}
         <p class="query-note">${state.searchConnected ?
-            'Поиск расходует кредиты OpenAI.' :
+            'Поиск и разбор расходуют кредиты OpenAI.' :
             'Поиск через DuckDuckGo, перевод через MyMemory. Для OpenAI запустите CONNECT.cmd.'}</p>
         ${list.length?'<div id="desk-filters"></div>':''}
       </section>`;
@@ -142,6 +149,7 @@ const header = `<section class="lookup">
         ${running && !list.length?'<div class="waiting-lines" aria-hidden="true"><i></i><i></i><i></i></div>':''}
         ${record?.error && !running ? `<div class="lookup-error" role="alert"><p>${esc(record.error)}</p><div class="row">${btn('Повторить', "startLookup('retry')")}${state.searchConnected?btn('Открытый поиск', "startLookup('retry',true)"):''}</div></div>`:''}
         ${record && !record.time && !record.error && !running?`<div class="lookup-error">Поиск прерван. Чтобы повторить запрос, нажмите «Найти».</div>`:''}
+        ${record && !running ? researchStrip() : ''}
         ${list.length ? '<section id="found" aria-label="Результаты поиска"></section>' : record?.time && !record.error && !running ?
           `<div class="no-profiles"><h2>Не нашли ссылок на профили</h2>
            <p>Проверено источников — ${record.checked}. Попробуйте уточнить тему или убрать город.</p></div>`:''}
@@ -166,16 +174,14 @@ function displayPhase() {
 function pollLookup(){
     clearTimeout(lookupPoll);
     lookupPoll=setTimeout(async()=>{
-        if (tab!=='discover' || !state.searchJob) return;
+        if (!state.searchJob) return;
+        const stage=state.searchJob.kind;
         const ok=await api('data',{},false);
-        if(tab!=='discover') return;
-        if(ok && !state.searchJob) {
-            $('#head').innerHTML = accountNav();
-            lookupPage();
-        } else {
-            displayPhase();
-            pollLookup();
+        if(ok && (!state.searchJob || stage!==state.searchJob.kind)) {
+            if(['discover','feed','ideas'].includes(tab)) draw();
         }
+        displayPhase();
+        if (state.searchJob) pollLookup();
     },1200);
 }
 
@@ -187,7 +193,7 @@ async function startLookup(mode='search',publicSearch=false){
     submittingLookup=true;
     $('#find-now').disabled=true;
     try {
-        if(await api('discover',{topic,market,mode,public:publicSearch},false)){
+        if(await api('discover',{topic,market,mode,public:publicSearch,videos:includeVideos && state.searchConnected && !publicSearch && mode!=='more'},false)){
             newLookup=false;
             resetLookup();
             go('discover');
@@ -203,7 +209,7 @@ function sourceLink(row) {
     try {
         const u = new URL(row.source);
         if (u.protocol !== 'https:' || u.username || u.password) return '';
-        const evidence = row.evidence === 'site' ? 'Ссылка на сайте' : 'Профиль из поиска';
+        const evidence = row.evidence === 'site' ? 'Ссылка на сайте' : row.evidence==='reel'?'Автор ролика':'Профиль из поиска';
         const domain = esc(u.hostname.replace(/^www\./,''));
         return `<a class="ref" href="${esc(u.href)}" target="_blank" rel="noreferrer noopener"
             aria-label="Источник — ${domain}" title="${evidence} · ${domain}"><span>${domain}</span>${icon('website')}</a>`;
@@ -270,7 +276,7 @@ function openProfile(i) {
     const pairs=visibleProfiles();
     const index=pairs.findIndex(r=>r.i===i);
     profileFocus=i;
-    const siteCopy=row.evidence==='site'?'Источник профиля':'Профиль из поиска';
+    const siteCopy=row.evidence==='site'?'Источник профиля':row.evidence==='reel'?'Публикация автора':'Профиль из поиска';
     const controls = pairs.length<=1?'':`<div class="step-profile">
         ${btn('', 'stepProfile(-1)', 'step-back', 'previous', 'Предыдущий аккаунт')}
         <span>${index+1} / ${pairs.length}</span>
@@ -416,7 +422,7 @@ function renderAccounts() {
        <div class="source-note"><span>${time(d.time)}</span>
          <details><summary>Откуда данные</summary>
            <p>Обложки берём с сайтов в карточках. Снимки иллюстрируют деятельность авторов и компаний. Активность профиля проверьте в Instagram.
-             Отмеченные закладкой аккаунты попадают в «Источники». ${state.instagram?'Доступные Reels появятся после обновления роликов.':'Для автоматического сбора Reels подключите Meta.'}
+             Отмеченные закладкой аккаунты попадают в «Источники». ${state.instagram?'Доступные Reels появятся после обновления роликов.':'Открытый поиск находит отдельные Reels. Для обхода профилей подключите Meta.'}
              ${state.searchConnected?'Повторный просмотр из истории бесплатный. «Найти ещё» расходует кредиты OpenAI.':''}</p>
          </details>
        </div>`;

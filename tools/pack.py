@@ -27,7 +27,7 @@ def portable():
 def build(destination):
     destination.mkdir(exist_ok=True, parents=True)
     (destination / "Instagramolog.html").write_text(portable(), "utf-8")
-    files = ["START.cmd", "CONNECT.cmd", "app_access.py", "workbench.py", "discovery.py", "previews.py", "web/discover.js", "index.html", "projects.py", "sources.py", "studio.py",
+    files = ["START.cmd", "CONNECT.cmd", "app_access.py", "workbench.py", "video_search.py", "storyboards.py", "discovery.py", "previews.py", "web/discover.js", "web/research.js", "web/storyboard.js", "index.html", "projects.py", "sources.py", "studio.py",
              "README.md", "ROADMAP.md", "diagnostics/__init__.py",
              "diagnostics/stage0.py", "diagnostics/accounts.csv",
              "web/app.js", "web/editor.js", "web/examples.js", "web/feed.js",

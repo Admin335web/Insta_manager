@@ -129,8 +129,16 @@ def merge(project, result):
         old = seen.get(url, {})
         if old.get("origin") == "manual":
             continue
-        if old and row["source"] == "Instagram" and row.get("provider") != "graph":
-            continue
+        if old and row["source"] == "Instagram":
+            if row.get("provider") not in ("graph", "reel"):
+                continue
+            if old.get("provider") == "graph" and row.get("provider") == "reel":
+                old.update(title=row["title"], originalTitle=row.get("originalTitle", row["title"]))
+                if row.get("experiment"):
+                    old["experiment"] = row["experiment"]
+                continue
+            if row.get("provider") == "graph" and old.get("originalTitle"):
+                row.update(title=old["title"], originalTitle=old["originalTitle"], approximate=[])
         if old.get("origin") == "archive" and row["source"] == "YouTube":
             row["title"] = old["title"]
         observe(old, row.get("views"), row["updated"])
@@ -188,6 +196,19 @@ def change(state, op, data):
             p["saved"][url] = dict(title=script["title"], hook=script["hook"], shots=shots,
                                    caption=str(script.get("caption", ""))[:2200],
                                    stage="Идея", time=now())
+            extra = p["saved"][url]
+            if "directions" in script:
+                cues = script["directions"]
+                if (not isinstance(cues, list) or len(cues) != 4 or
+                        any(not isinstance(c, dict) or not all(
+                            isinstance(c.get(k), str) and len(c[k]) <= 300
+                            for k in ("camera", "voice", "overlay")) for c in cues)):
+                    raise ValueError("Проверьте указания для четырёх кадров.")
+                extra["directions"] = [{k: c[k] for k in ("camera", "voice", "overlay")} for c in cues]
+            if script.get("why"):
+                extra["why"] = clean(script["why"], 360)
+            if re.fullmatch(r"[0-9a-f]{64}", str(script.get("board",""))):
+                extra["board"] = script["board"]
             if url in p["hidden"]:
                 p["hidden"].remove(url)
             p.get("reasons", {}).pop(url, None)

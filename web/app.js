@@ -74,7 +74,7 @@ function show(t, b) {
     dialog.scrollTop = 0;
 }
 dialog.onclick = (e)=>{
-    if (e.target === dialog) dialog.close();
+    if (e.target === dialog && !dialog.querySelector('#story-editor fieldset:disabled')) dialog.close();
 };
 dialog.onkeydown = (e)=>{
     if (!dialog.open || !dialog.querySelector('.profile-detail') || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -206,6 +206,10 @@ function draw() {
     if (tab === 'feed') feed();
     if (tab === 'ideas') savedView();
     if (tab === 'settings') settings();
+    if (discoveryEnabled() && state.searchJob) {
+        displayPhase();
+        pollLookup();
+    }
     if (tab === 'studio') studio();
     if (STANDALONE && tab === 'feed' && app.insertAdjacentHTML) {
         app.insertAdjacentHTML('afterbegin','<p class="note" style="font-size:16px;margin-top:22px">Открыт автономный архив. Для поиска Instagram-аккаунтов по теме запустите <b>START.cmd</b> из папки приложения.</p>');
@@ -282,7 +286,7 @@ api().then(()=>{
     }
 });
 setInterval(()=>{
-    if (!dialog.open && tab === 'feed' && !rendering && ![
+    if (!dialog.open && !state?.searchJob && tab === 'feed' && !rendering && ![
         'INPUT',
         'SELECT'
     ].includes(document.activeElement.tagName)) api();

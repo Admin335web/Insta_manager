@@ -1444,3 +1444,95 @@ body.finder-mode:has(.has-query) {background:var(--surface)}
   .finder-mode .clip-tabs button {font-size:13px}
   .clip-thumb.has-thumbnail {width:79px;aspect-ratio:.9}
 }
+
+/* Search, per-platform rankings and the shooting sheet */
+.finder-mode .with-films {display:flex;align-items:center;gap:8px;margin:14px 0 0;font-weight:500;color:var(--ink);font-size:14px;cursor:pointer}
+.finder-mode .with-films input {margin:0;accent-color:var(--accent);width:17px;height:17px;flex:none}
+.finder-mode .with-films+.query-note {margin-top:5px}
+.has-query .with-films {font-size:13px}
+.film-strip,.film-links,.review-title,.pitch,.generate-tools,.story-actions,.story-source {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.film-strip,.review-title,.pitch,.story-source {justify-content:space-between}
+.film-strip {border-bottom:1px solid var(--border);padding:0 0 12px;margin-bottom:8px;font-weight:560}
+.film-strip small {font-weight:400;margin-left:10px;color:var(--mute)}
+.film-links {gap:6px}
+.finder-mode .film-links button,.finder-mode .review-title button.ghost {color:var(--strong);padding:7px 10px}
+.finder-mode .film-links button:hover {color:var(--accent);background:var(--active)}
+.finder-mode .basis,.analysis-cost,.finder-mode .chart-group p {color:var(--mute);font-size:13px;line-height:1.5}
+.finder-mode .analysis-cost {margin:-12px 0 15px}
+.results-review {padding:18px 0 21px;margin-bottom:22px;border-block:1px solid var(--border)}
+.finder-mode .review-title h2,.finder-mode .pitch-list h2 {font-size:22px;letter-spacing:-.035em;line-height:1.2}
+.finder-mode .review-title button.ghost {flex-direction:row-reverse}
+.charts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr));gap:26px clamp(26px,5vw,92px);margin:17px 0}
+.chart-group h3 {font-size:16px;display:flex;align-items:baseline;justify-content:space-between}
+.chart-group h3 span {font-size:13px;color:var(--mute);font-weight:450}
+.chart-group ol {list-style:none;padding:0;margin:5px 0}
+.chart-group li a {display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:6px 11px;color:var(--ink);padding:10px 0;text-decoration:none;font-variant-numeric:tabular-nums}
+.chart-group li a:hover strong {text-decoration:underline;text-underline-offset:3px}
+.chart-group li .place {color:var(--mute);font-size:16px;text-align:left}
+.chart-group li:first-child .place {color:var(--accent);font-weight:680}
+.chart-name {display:grid;min-width:0;gap:3px}
+.chart-name strong {font-size:15px;font-weight:560;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.chart-name strong svg,.pitch small svg {width:14px;height:14px;vertical-align:-2px;color:var(--mute)}
+.chart-name small {color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart-group b {font-size:16px;white-space:nowrap;font-weight:620}
+.chart-track {grid-column:2/4;height:4px;overflow:hidden;border-radius:1px;background:var(--hover)}
+.chart-track i {display:block;height:100%;background:#b0b4bf}
+.chart-group li:first-child i {background:var(--accent)}
+.chart-group p.lift {color:var(--ink);padding-left:31px}
+.chart-group p.experiment {padding:12px 0 0 31px;color:var(--ink);font-size:14px}
+.chart-group p.experiment b {font-weight:610;margin-right:6px}
+.finder-mode .dlg:has(#story-editor) .bar {position:static}
+#story-editor {padding-top:5px}
+.results-review>.basis {margin:10px 0 0;max-width:112ch}
+.pitch-list {border-top:1px solid var(--border);padding-top:24px;margin:24px 0}
+.pitch-list>.basis {margin:7px 0}
+.pitch {padding:22px 0;border-bottom:1px solid var(--border);gap:14px 32px}
+.pitch>div:first-child {flex:1 1 420px;max-width:80ch;overflow-wrap:anywhere}
+.pitch h3 {font-size:18px;letter-spacing:-.015em}
+.pitch p {font-size:14px;line-height:1.52;color:var(--mute);margin-top:7px}
+.pitch .speech {font-size:16px;color:var(--ink)}
+.pitch small {display:block;margin-top:9px;color:var(--mute)}
+.pitch small .source {font-size:13px}
+.finder-mode dialog:has(#story-editor) {width:min(890px,95vw);max-height:92dvh}
+.finder-mode .dlg:has(#story-editor) {padding:22px 27px 0}
+#story-editor fieldset {min-width:0;padding:0;margin:0;border:0}
+#story-editor .story-source {font-size:13px;margin-bottom:5px;color:var(--mute)}
+#story-editor .story-source span {font-size:12px;font-variant-numeric:tabular-nums}
+#story-editor label {display:block;font-size:13px;margin:13px 0 0}
+#story-editor input,#story-editor textarea {width:100%;display:block;resize:vertical;min-height:40px;margin-top:4px}
+#story-editor #sTitle {font-weight:600;font-size:17px}
+#story-editor .basis {margin-top:6px}
+#story-editor .why-story {font-size:14px;line-height:1.5;margin:14px 0;color:var(--ink)}
+#story-editor .why-story b {margin-right:6px}
+.generate-tools {margin:16px 0 9px}
+#drawing-status.working {margin:12px 0;color:var(--strong);font-weight:520;font-size:14px}
+#picture-warning {margin:10px 0 0;color:var(--strong);font-size:14px}
+#story-editor [hidden],#story-editor.stale .frame-image {display:none}
+.shot-block {display:grid;grid-template-columns:100px minmax(0,1fr);gap:20px;border-top:1px solid var(--border);margin-top:20px;padding-top:16px}
+.shot-block:has(.frame-image) {grid-template-columns:minmax(140px,23%) minmax(0,1fr)}
+.frame-rail h3 {font-size:15px;line-height:1.5;color:var(--accent);font-variant-numeric:tabular-nums;margin-bottom:9px}
+.frame-image {width:100%;aspect-ratio:2/3;border-radius:6px;background-size:200% 200%;background-repeat:no-repeat;background-color:var(--panel)}
+.shot-content {min-width:0;display:grid;gap:9px}
+#story-editor .shot-content label {margin:0}
+#story-editor .shot-content :is(input,textarea) {padding:8px 10px}
+.story-actions {padding:13px 0 18px;margin-top:18px;justify-content:flex-end;border-top:1px solid var(--border);position:sticky;bottom:0;background:white}
+@media(max-width:720px){
+  .finder-mode .film-strip {padding-bottom:9px;margin:0;gap:4px}
+  .finder-mode .film-links button {padding-inline:0;margin-right:13px;font-size:13px}
+  .film-strip>span {font-size:13px}
+  .pitch {padding:16px 0}
+  .pitch .row {gap:6px;flex-wrap:wrap}
+  .finder-mode .dlg:has(#story-editor) {padding:14px 15px 0}
+  .shot-block,.shot-block:has(.frame-image) {grid-template-columns:minmax(0,1fr);gap:6px}
+  .frame-image {max-width:280px;margin:auto}
+  .frame-rail h3 {margin:0 0 6px}
+  .story-actions {position:static;justify-content:stretch}
+  .finder-mode :is(.story-actions,.generate-tools) button {flex:auto;min-height:44px;font-size:13px}
+  .finder-mode .analysis-cost {margin:-7px 0 15px}
+  .chart-group li a {grid-template-columns:15px minmax(0,1fr) auto;column-gap:7px}
+  .chart-group .chart-name strong,.chart-group b {font-size:14px}
+  .chart-group p.lift,.chart-group p.experiment {padding-left:22px}
+  .finder-mode .review-title h2 {font-size:19px}
+  .finder-mode .review-title button.ghost {padding:0}
+  .review-title {gap:0 10px}
+}

@@ -4,7 +4,8 @@ import re
 
 from app_access import key
 from discovery import discover, SearchError
-from projects import change, get_project, HOUR
+from projects import change, get_project, HOUR, merge
+from video_search import research
 from sources import now
 
 MAX_PROFILES = 20
@@ -70,9 +71,13 @@ class Finder:
         state["selected"] = pid
         result = p['discovery']
         previous = result['profiles']
-        if (method == "search" and previous and now() - result.get('time', 0) < 24*HOUR
+        videos = (data.get('videos') is True and method != 'more'
+                  and data.get('public') is not True and self.connected)
+        if (method == "search" and (previous or p.get('research', {}).get('time')) and now() - result.get('time', 0) < 24*HOUR
                 and not result.get("error")):
             app.commit(state)
+            if videos:
+                self.video_job(p)
             return
         if method == "more" and (not previous or len(previous) >= MAX_PROFILES):
             raise ValueError("В этой подборке доступно до 20 аккаунтов.")
@@ -83,13 +88,88 @@ class Finder:
         result.update(started=now(), error="")
         app.commit(state)
         self.active = dict(id=pid, label="Готовим запрос", done=0, total=0)
-        app.pool.submit(self.run, pid, topic, market, deepcopy(previous), public, method)
+        app.pool.submit(self.run, pid, topic, market, deepcopy(previous), public, method, videos and not public)
 
     def progress(self, label, done, total):
         with self.studio.lock:
             self.active = {**self.active, "label": label, "done": done, "total": total}
 
-    def run(self, pid, topic, market, previous, public, method):
+    def video_job(self, p, force=False):
+        """Called under the project lock. Never initiated by timers or by reading history."""
+        if self.active:
+            raise ValueError("Уже идёт поиск. Дождитесь его окончания.")
+        if (self.studio.offline or not p.get('discovery') or p['id'] in self.studio.pending):
+            raise ValueError("Откройте тему после завершения поиска.")
+        previous = p.get('research', {})
+        age = now() - previous.get('time', 0)
+        if not force and not previous.get('error') and age < 24 * HOUR:
+            return
+        if age < 15000 and force:
+            raise ValueError("Подождите несколько секунд перед повторным разбором.")
+        self.connected = bool(key())
+        if not self.connected:
+            raise ValueError("Для поиска с разбором подключите OpenAI через CONNECT.cmd.")
+        self.activate_video(p['id'])
+        self.studio.pool.submit(self.run_video, p['id'])
+
+    def activate_video(self, pid):
+        self.active = dict(id=pid, kind='videos', label='Ищем ролики по теме', done=0, total=0)
+
+    def run_video(self, pid):
+        app = self.studio
+        try:
+            with app.lock:
+                project = deepcopy(get_project(app.state, pid))
+            try:
+                token = key()
+                if not token:
+                    raise SearchError('Подключите ключ поиска через CONNECT.cmd.')
+                rows, plans, warning = research(project, token, self.progress)
+                error = ''
+            except SearchError as exc:
+                error = str(exc)
+            except Exception:
+                error = 'Не удалось обработать ролики. Повторите разбор позже.'
+            with app.lock:
+                state = deepcopy(app.state)
+                p = get_project(state, pid)
+                if error:
+                    p.setdefault('research', {})['error'] = error
+                else:
+                    excluded = set(p['discovery'].get('excluded', []))
+                    rows = [r for r in rows if r['url'] not in p['hidden'] and not
+                            (r['source'] == 'Instagram' and r['author'].lower().lstrip('@') in excluded)]
+                    # A verified Reel also identifies an author when the initial site search missed them.
+                    d = p['discovery']
+                    seen = {a['username'] for a in d['profiles']}
+                    for v in rows if not warning else []:
+                        name = v['author'].lower().lstrip('@')
+                        if (v.get('provider') != 'reel' or name in seen or
+                                len(d['profiles']) >= MAX_PROFILES or len(p['handles']) >= MAX_PROFILES):
+                            continue
+                        d['profiles'].append(dict(username=name, name='Автор Reels', location='',
+                            reason=v['title'], source=v['url'], evidence='reel',
+                            profile='https://www.instagram.com/'+name+'/'))
+                        seen.add(name)
+                        d['count'] = d.get('count', 0) + 1
+                        d['added'] = d.get('added', 0) + 1
+                        if name not in p['handles']:
+                            p['handles'].append(name)
+                    urls = [v['url'] for v in rows]
+                    plans = [s for s in plans if not s['url'] or s['url'] in urls]
+                    merge(p, (rows, [['Поиск роликов', len(rows)]], p['discovery']['topic']))
+                    p['research'] = dict(time=now(), urls=urls, ideas=plans, warning=warning)
+                app.commit(state)
+                if app.instagram and p.get('handles'):
+                    app.schedule(p)
+        except Exception:
+            with app.lock:
+                app.warning = "Не удалось сохранить разбор. Проверьте папку данных."
+        finally:
+            with app.lock:
+                self.active = None
+
+    def run(self, pid, topic, market, previous, public, method, videos):
         app = self.studio
         try:
             try:
@@ -123,14 +203,18 @@ class Finder:
                                   time=now(), error="", count=len(incoming),
                                   added=sum(1 for r in profiles if r['username'] not in old_names))
                 app.commit(state)
-                if app.instagram and p.get('handles') and not failure:
+                if videos and not failure:
+                    self.activate_video(pid)
+                elif app.instagram and p.get('handles') and not failure:
                     app.schedule(p)
+            if videos and not failure:
+                self.run_video(pid)
+                return
         except Exception:
             with app.lock:
                 app.warning = "Не удалось сохранить результаты поиска. Проверьте папку данных."
-        finally:
-            with app.lock:
-                self.active = None
+        with app.lock:
+            self.active = None
 
     def toggle(self, data):
         app = self.studio

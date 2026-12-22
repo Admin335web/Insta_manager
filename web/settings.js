@@ -99,7 +99,7 @@ function sourceWorkspace(inputs,interval) {
             <label class="field">До 20 аккаунтов, по одному в строке
               <textarea id="handles" spellcheck="false" rows="5" placeholder="@имя_профиля">${handles}</textarea>
             </label>
-            <p class="note">${state.instagram?'Meta подключена. При обновлении проверим доступные публикации из списка.':'Чтобы автоматически получать Reels от этих авторов, подключите Meta. Поиск аккаунтов уже доступен.'}</p>
+            <p class="note">${state.instagram?'Meta подключена. При обновлении проверим доступные публикации из списка.':'Поиск проверит открытые Reels по теме. Для обхода публикаций самих профилей подключите Meta.'}</p>
           </section>
           <details><summary>Каналы YouTube</summary>
             <label class="field">До 8 идентификаторов каналов, по одному в строке

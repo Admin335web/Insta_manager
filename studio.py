@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webbrowser
 
 from previews import Covers
+from storyboards import Storyboards
 
 from workbench import Finder, blank, sync_excluded
 from projects import BASE, HOUR, change, get_project, initial, merge
@@ -59,6 +60,7 @@ class Studio:
         self.warning = ""
         self.finder = Finder(self)
         self.covers = Covers()
+        self.boards = Storyboards(self.file.parent, offline)
 
     def cover(self, pid, user):
         if self.offline:
@@ -88,6 +90,9 @@ class Studio:
             pid = data.get("id")
             if op == "discover":
                 self.finder.begin(data)
+                return self.snapshot()
+            if op == "research":
+                self.finder.video_job(get_project(self.state, pid), force=data.get('force') is True)
                 return self.snapshot()
             if op == "toggle_profile":
                 self.finder.toggle(data)
@@ -188,6 +193,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({}, 403)
         if self.path == "/data":
             return self.send(self.server.app.snapshot())
+        if self.path.startswith("/storyboard/"):
+            if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                return self.send({}, 403)
+            image = self.server.app.boards.read(self.path[len("/storyboard/"):])
+            if not image:
+                return self.send({}, 404)
+            return self.send(image, mime="image/png" if image.startswith(b"\x89PNG") else "image/jpeg")
         if self.path.startswith("/cover/"):
             fields = self.path.split("/")
             if len(fields) != 4 or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
@@ -220,7 +232,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 return self.send({}, 400)
-            result = self.server.app.perform(self.path[1:], data)
+            if self.path in ("/script", "/storyboard"):
+                result = self.server.app.boards.request(self.path[1:], data)
+            else:
+                result = self.server.app.perform(self.path[1:], data)
         except OSError:
             return self.send({"error": "Ошибка записи. Изменения не применены."}, 500)
         except ValueError as err:

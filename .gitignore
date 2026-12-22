@@ -9,6 +9,7 @@
 secrets/
 reports/
 projects.json*
+storyboards/
 InstaStudio-Local-1/
 *.log
 *.sqlite*

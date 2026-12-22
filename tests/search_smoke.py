@@ -41,6 +41,8 @@ def run():
                     page.get_by_role("button",name=name,exact=True).click()
 
                 fits('start')
+                expect(page.locator('#with-films')).to_be_checked()
+                page.locator('#with-films').uncheck()
                 page.locator('.suggestions button').first.click()
                 expect(page.locator("#subject")).to_have_value('Студии керамики')
                 expect(page.locator("#place")).to_have_value('Киото, Япония')
@@ -134,6 +136,55 @@ def run():
                 expect(page.locator("#subject")).to_be_empty()
                 assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
                 assert not errors and requests.call_count==2,errors
+                # Use a new search and stub both paid actions. Verify the full path to a saved script.
+                from tests.test_research import reel, story
+                from video_search import parse_script
+                first=reel()
+                other=dict(first,url='https://www.instagram.com/reel/Second12345/',likes=120,approximate=[])
+                plan=dict(parse_script(story()),url=first['url'])
+                with patch('workbench.research',return_value=([first,other],[plan],'')) as videos, \
+                        patch('workbench.discover',return_value=dict(profiles=[],checked=0,provider='api')), \
+                        patch('storyboards.key',return_value='test-only'), \
+                        patch('storyboards.write_script',return_value=parse_script(story())) as writer, \
+                        patch('storyboards.illustrate',return_value=b'jpeg-test') as painter:
+                    page.locator('#with-films').check()
+                    page.locator('#subject').fill('Мастерские керамики')
+                    click('Найти аккаунты')
+                    expect(page.locator('.film-strip')).to_be_visible(timeout=14000)
+                    expect(page.locator('.profile-line')).to_have_count(1)
+                    click('Ролики')
+                    expect(page.locator('.chart-group h3')).to_contain_text('Лайки')
+                    expect(page.locator('.chart-group li')).to_have_count(2)
+                    fits('video ranking')
+                    click('Идеи')
+                    click('Открыть сценарий')
+                    expect(page.locator('#shot1')).to_have_value('Действие 1')
+                    click('Другой сценарий')
+                    expect(page.locator('#story-editor fieldset')).to_be_enabled()
+                    server.app.boards.last=0  # Mocked text response takes less than two seconds.
+                    click('Нарисовать 4 кадра')
+                    expect(page.locator('.frame-image')).to_have_count(4)
+                    fits('illustrations')
+                    page.locator('#voice0').fill('Первая реплика')
+                    with page.expect_download() as download:
+                        click('Скачать сценарий')
+                    path=Path(tmp)/'script.html'
+                    download.value.save_as(path)
+                    exported=path.read_text('utf8')
+                    assert 'Первая реплика' in exported and 'data:image/jpeg;base64' in exported
+                    click('Взять в работу')
+                    expect(page.locator('.saved-pitch')).to_have_count(1)
+                    page.reload()
+                    click('Идеи')
+                    click('Изменить')
+                    expect(page.locator('#voice0')).to_have_value('Первая реплика')
+                    expect(page.locator('.frame-image')).to_have_count(4)
+                    page.locator('#shot0').fill('Новое действие')
+                    expect(page.locator('#picture-warning')).to_be_visible()
+                    page.keyboard.press('Escape')
+                    click('Новый сценарий')
+                    expect(page.locator('#sTitle')).to_be_visible()
+                    assert not errors and painter.call_count==writer.call_count==videos.call_count==1,errors
                 browser.close()
         finally:
             server.shutdown()
