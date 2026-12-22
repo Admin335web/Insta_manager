@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Вход в студию · Инстаграмолог</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 34'%3E%3Crect width='36' height='34' rx='8' fill='%23ff3e68'/%3E%3Cpath fill='white' d='M8 22.7V11.2l4.7-2.8V20zm7 3V11.6l5-3V23zm7.5-2.6V11.7l4.8-2.9v11.5z'/%3E%3C/svg%3E">
+  <link rel="preload" href="/web/golos-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/portal/login.css">
+  <script defer src="/portal/login.js"></script>
+</head>
+<body>
+  <main class="entrance">
+    <header class="identity">
+      <svg viewBox="0 0 36 34" aria-hidden="true">
+        <path fill="#ff3e68" d="M9.4 2h17.3A7.3 7.3 0 0 1 34 9.3v15.4a7.3 7.3 0 0 1-7.3 7.3H9.4A7.4 7.4 0 0 1 2 24.7V9.3A7.4 7.4 0 0 1 9.4 2Z"/>
+        <path fill="white" d="M8 22.7V11.2l4.7-2.8V20zm7 3V11.6l5-3V23zm7.5-2.6V11.7l4.8-2.9v11.5z"/>
+      </svg>
+      Инстаграмолог
+    </header>
+    <div class="frame" aria-hidden="true">
+      <img src="/portal/frame.webp" alt="" width="1122" height="1402" fetchpriority="high">
+      <div class="finder">
+        <span class="rec">REC</span>
+        <svg class="battery" viewBox="0 0 34 17" fill="none">
+          <rect x="1" y="1" width="28" height="15" rx="2.8" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M32 6v5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M4 4h6v9H4zM12 4h6v9h-6zM20 4h6v9h-6z" fill="currentColor"/>
+        </svg>
+        <span class="code">00:00:12:08</span>
+        <span class="video">4K <span>24 FPS</span></span>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="heading">
+      <h1 id="heading">Вход в студию</h1>
+      <p class="intro">Ваши подборки, ролики и сценарии</p>
+      <form id="sign-in" autocomplete="on" method="post" action="/session/login">
+        <div class="field">
+          <label for="user">Логин</label>
+          <div class="control">
+            <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 20v-1.1c0-3.6 3.3-5.2 7.5-5.2s7.5 1.6 7.5 5.2V20"/></svg>
+            <input id="user" type="text" name="username" autocomplete="username" value="insta" required placeholder="Введите логин" maxlength="64" spellcheck="false" autocapitalize="none">
+          </div>
+        </div>
+        <div class="field">
+          <label for="password">Пароль</label>
+          <div class="control">
+            <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2"/></svg>
+            <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="100" placeholder="Введите пароль" aria-describedby="warning error">
+            <button class="eye icon" id="eye" type="button" aria-label="Показать пароль" aria-pressed="false">
+              <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c1.8-4 5.1-7 10-7s8.2 3 10 7c-1.8 4-5.1 7-10 7s-8.2-3-10-7Z"/><circle cx="12" cy="12" r="3.2"/><path class="slash" d="m3 3 18 18"/></svg>
+            </button>
+          </div>
+          <p id="warning" role="status" hidden>Включён Caps Lock</p>
+          <p id="error" role="alert" hidden></p>
+        </div>
+        <div class="options">
+          <label class="keep"><input id="remember" type="checkbox" name="remember">Запомнить меня</label>
+          <button type="button" class="help" id="help" aria-haspopup="dialog">Не удаётся войти?</button>
+        </div>
+        <button type="submit" class="primary" id="submit">Войти</button>
+        <noscript>Включите JavaScript, чтобы войти в студию.</noscript>
+      </form>
+    </section>
+  </main>
+  <dialog id="tips" aria-labelledby="help-title">
+    <button id="close" class="icon" type="button" aria-label="Закрыть"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="help-title">Как войти в студию</h2>
+    <p>Логин студии — <b>insta</b>. Введите пароль, который вы задали при установке на сервер.</p>
+    <p>Проверьте раскладку клавиатуры и Caps Lock. Пароль от Instagram и ключ OpenAI здесь не нужны.</p>
+    <p>Если вы забыли пароль, владелец сервера может установить новый.</p>
+    <button class="primary" id="return" type="button">Вернуться ко входу</button>
+  </dialog>
+</body>
+</html>
