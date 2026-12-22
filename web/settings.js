@@ -8,9 +8,10 @@ function settings(){
     const interval = [6, 12, 24].map(hours =>
         '<option value="' + hours + '" ' + (hours === (p.interval || 6) ? "selected" : "") +
         '>Каждые ' + hours + (hours === 24 ? " часа" : " часов") + '</option>').join("");
+    if (discoveryEnabled()) return sourceWorkspace(inputs,interval);
     let instagram = state.instagram
         ? "Подключён режим проверки профилей. При следующем поиске будут запрошены доступные публикации из списка."
-        : "Проверка через Meta выключена. Доступны ручные ссылки, CSV и поиск по открытым упоминаниям.";
+        : "Поиск аккаунтов работает отдельно. Для автоматической проверки их Reels подключите Meta.";
     const settingsForm = `
         <section class="panel">
           <h3>Настройки проекта</h3>
@@ -82,4 +83,54 @@ async function updateProject(){
 
 function backup(){
     download("Проект.json", JSON.stringify(p,null,2), "application/json");
+}
+
+// Group the source list and the matching criteria separately so the user can
+// change a handle without scrolling through shooting and reporting preferences.
+function sourceWorkspace(inputs,interval) {
+    const feeds=esc((p.feeds||[]).join('\n'));
+    const handles=esc((p.handles||[]).join('\n'));
+    const log=(p.log||[]).map(([name,value])=>
+        `<div class="listrow"><b>${esc(name)}</b><small>${esc(typeof value==="number"?"Найдено — "+value:value)}</small></div>`).join('');
+    app.innerHTML=heading('Источники','',btn('Добавить ссылку','add()','','link'))+
+      `<div class="source-workspace">
+        <div class="settings-form">
+          <section><h2>Аккаунты Instagram</h2>
+            <label class="field">До 20 аккаунтов, по одному в строке
+              <textarea id="handles" spellcheck="false" rows="5" placeholder="@имя_профиля">${handles}</textarea>
+            </label>
+            <p class="note">${state.instagram?'Meta подключена. При обновлении проверим доступные публикации из списка.':'Чтобы автоматически получать Reels от этих авторов, подключите Meta. Поиск аккаунтов уже доступен.'}</p>
+          </section>
+          <details><summary>Каналы YouTube</summary>
+            <label class="field">До 8 идентификаторов каналов, по одному в строке
+              <textarea id="feeds" spellcheck="false" placeholder="UC…">${feeds}</textarea>
+            </label>
+          </details>
+          <details><summary>Проект и запрос для поиска роликов</summary>
+            <div class="topic-params">${inputs}</div>
+            <label class="check"><input id="tr" type="checkbox" ${p.translate?"checked":""}>Переводить запрос через MyMemory</label>
+            <p class="note">Для поиска аккаунтов по другой теме выберите «Новый поиск».</p>
+          </details>
+          <details><summary>Обновления и порог просмотров</summary>
+            <label class="check"><input id="auto" type="checkbox" ${p.auto?"checked":""}>Автоматически искать ролики</label>
+            <label class="field">Период проверки<select id="interval">${interval}</select></label>
+            <div class="split compact">
+              <label class="field">Минимум просмотров<input type="number" min="1" step="1" id="minViews" value="${esc(p.minViews??3000)}"></label>
+              <label class="field">К норме автора, ×<input type="number" min="1" max="100" step="0.1" id="minRatio" value="${esc(p.minRatio??2)}"></label>
+            </div>
+            <p class="note">Сравниваем с медианой просмотров автора на той же площадке. Для расчёта нужно ещё 10 его видео возрастом от 7 до 120 дней.</p>
+          </details>
+          ${btn("Сохранить настройки","updateProject()","primary","check")}
+        </div>
+        <aside>
+          <section><h2>Данные проекта</h2>
+            <p class="note">Проект хранится на этом компьютере. Можно загрузить ролики со статистикой или скачать копию проекта.</p>
+            <div class="row">${btn('Импорт CSV','csvDialog()')}${btn('Скачать JSON','backup()','','down')}</div>
+          </section>
+          <section><h2>Поиск роликов</h2>
+            <p class="note">${esc(busy()?'Идёт проверка…':time(p.last))}</p>${log}
+            <p class="note">При поиске отправляем запрос в Dailymotion, PeerTube и Bluesky. Для YouTube используем ленты указанных каналов.</p>
+          </section>
+        </aside>
+      </div>`;
 }

@@ -21,6 +21,7 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check playwright==1.56.0
+          .venv/bin/python -m tests.search_smoke
           .venv/bin/python -m tests.browser_smoke
   public-sources:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sources]')

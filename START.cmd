@@ -20,7 +20,7 @@ py -3 -E -s -B -X utf8 studio.py %*
 goto done
 :portable
 if not "%~1"=="" goto missing
-echo Включена браузерная версия. Для фоновой проверки каналов YouTube нужен Python 3.10 или новее.
+echo Для поиска аккаунтов нужен Python 3.10 или новее. Открывается архив.
 start "" "index.html"
 goto exitcmd
 :missing

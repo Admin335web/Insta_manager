@@ -236,6 +236,14 @@ const saved = ()=>Object.entries(p.saved).sort((a, b)=>b[1].time - a[1].time);
 
 function savedView() {
     let rows = saved();
+    if (discoveryEnabled() && !rows.length) {
+        const text=p.blank&&!p.videos.length?'Начните с поиска авторов по своей теме. В этой вкладке будут храниться заметки и сценарии.':
+            'Сохраните ролик кнопкой с закладкой или напишите собственный сценарий по теме проекта.';
+        const action=p.blank&&!p.videos.length?btn('Найти аккаунты','newTopic()','primary','search'):
+            btn('Выбрать ролик',"go('feed')",'primary','reels')+btn('Новая идея','draft()','','plus');
+        app.innerHTML=heading('Идеи','')+panelStart('Пока нет сохранённых идей',text,action);
+        return;
+    }
     app.innerHTML = heading('Идеи в работе', rows.length ? 'Сохранено сценариев · ' + rows.length : 'Здесь будут ваши сценарии', btn('Новая идея', 'draft()', 'primary', 'plus')) + (rows.length ? '<div class="panel">' + rows.map(([url, s], i)=>'<div class="listrow"><div><h3>' + esc(s.title) + '</h3><p>' + esc(s.hook) + '</p><small>' + time(s.time) + '</small></div><div class="row">' + btn('Изменить', 'manage(' + i + ',0)', '', 'pen') + btn('Монтаж', 'manage(' + i + ',1)', 'action', 'film') + btn('', 'manage(' + i + ',2)', 'ghost', 'close', 'Убрать из сохранённых') + '</div></div>').join('') + '</div>' : '<div class="empty"><h2>Выберите ролик в обзоре</h2><p>Нажмите на закладку в углу обложки или откройте сценарий и выберите «Взять в работу».</p>' + btn('Открыть обзор', "go(\'feed\')") + '</div>');
 }
 

@@ -18,7 +18,7 @@ function setFilter(i) {
     cards();
 }
 
-let originFilter = "";
+let originFilter = "", topClipsOnly = false;
 function originSwitch() {
     const groups = [["", "Все записи"], ["network", "Из сети"], ["manual", "Вручную"], ["archive", "Архив"]];
     return '<select aria-label="Происхождение" id="originFilter" onchange="originFilter=this.value;limit=15;cards()">' +
@@ -31,6 +31,7 @@ function originSwitch() {
 
 function feed() {
     let msg = state.warning || (state.offline ? 'Автономный режим · поиск отключён' : busy() ? 'Ищем новые видео…' : !p.last ? p.auto ? 'Запускаем поиск…' : 'Автопоиск выключен' : p.log?.some((x)=>typeof x[1] === 'number') ? 'Поиск ' + time(p.last) + ' · новых ' + p.added : 'Источники не ответили · показаны сохранённые материалы');
+    if (discoveryEnabled()) return feedWorkspace(msg);
     app.innerHTML = heading('Что снять сегодня?', p.topic + '  /  ' + p.market, btn('Добавить ссылку', 'add()', '', 'link') + (state.offline ? '' : btn(busy() ? 'Идёт поиск' : 'Найти сейчас', 'refresh()', 'primary', 'search'))) + '<div class="bar"><div class="tags">' + options() + '</div><div class="line"><div class="search">' + icon('search') + '<input type="search" aria-label="Поиск по ленте" placeholder="Поиск по ленте" value="' + esc(term) + '" oninput="term=this.value;cards()"></div>' + originSwitch() + '<select aria-label="Сортировка" id="sort" onchange="sort=this.value;cards()"><option value="default">Подборка</option><option value="recent">Сначала новые</option><option value="growth">По приросту в час</option><option value="top">По просмотрам</option><option value="reaction">По лайкам</option></select></div></div><div class="row status">' + btn('План на неделю', 'planWeek()', 'action', 'grid') + ' &nbsp; ' + esc(msg) + ' · ' + btn('Источники', "go(\'settings\')", 'ghost') + '</div><section id="cards"></section><div class="bottom">Архив содержит публичные примеры, найденные 13 декабря 2026 года. Цифры из поисковой выдачи могли измениться. Метки «Из сети» относятся к последнему получению данных. Сценарии — предложения для вашей съёмки.</div>';
     $('#sort').value = sort;
     cards();
@@ -111,6 +112,7 @@ function cards() {
         let k = sort === 'top' ? 'views' : 'likes';
         rows.sort((a, b)=>(b[k] ?? -1) - (a[k] ?? -1));
     } else rows = prioritize(rows);
+    if (discoveryEnabled()) return renderVideoList(rows);
     let out = rows.slice(0, limit).map((v)=>{
         let id = v.url.match(/youtube\.com\/watch\?v=([\w-]{11})/), save = p.saved[v.url], m = mechanic(v);
         let bg = id && !state.offline ? '<img referrerpolicy="no-referrer" loading="lazy" alt="" src="https://i.ytimg.com/vi/' + id[1] + '/hqdefault.jpg" onload="if(this.naturalWidth>150)this.style.opacity=1">' : '';
@@ -122,4 +124,106 @@ function cards() {
         })[v.source] || '#b9ddfb') + '"></i>' + esc(v.source) + '</span><span class="play">' + icon('play') + '</span><span class="fig">' + info + '</span></a>' + btn('', 'pin(' + v.i + ')', 'bookmark ' + (save ? 'pinned' : ''), 'save', save ? 'Открыть сохранённое' : 'Сохранить идею') + '<div class="content"><div class="meta"><span>' + esc(v.author) + '</span><span>' + date(v.date) + '</span></div><h3>' + esc(v.idea || ideaFor(v, 0).title) + '</h3><p>' + esc(v.title) + '</p><div class="foot"><span class="tag">' + esc((signal(v).outlier ? 'Выше нормы' : growth(v)?.text || (v.origin === 'archive' ? 'Архив' : v.origin === 'manual' ? 'Вручную' : 'Из сети')) + ' · ' + m) + '</span>' + btn('Сценарий', 'openIdea(' + v.i + ')', 'action', 'pen') + '</div></div></article>';
     }).join('');
     $('#cards').innerHTML = (sort === 'growth' ? '<p class="note">Сравниваем два замера одного ролика с интервалом 4–48 часов. Ближайший к 6 часам интервал в приоритете. Вверху — наибольшая прибавка просмотров в час. Ниже — видео без пары свежих замеров.</p>' : '') + (out ? '<div class="grid">' + out + '</div>' : '<div class="empty"><h2>' + (busy() ? 'Ищем подходящие примеры…' : 'По этим условиям роликов пока нет') + '</h2><p>' + (filter === 'Instagram' ? 'Без подключения Meta доступны только открытые ссылки и ваши примеры. Другие площадки не учитываются в статистике Reels.' : 'Можно сменить запрос, добавить ссылку или начать со сценария по теме. Идеи без источников помечаются отдельно.') + '</p><div class="row">' + btn('Сценарий по теме', 'draft()', 'primary', 'pen') + btn('Добавить ссылку', 'add()', '', 'link') + '</div><div class="space"></div><div class="row"><a class="source" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=' + encodeURIComponent('site:instagram.com/reel/ ' + (p.effective || p.query)) + '">Искать Reels в Google ↗</a><a class="source" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' + encodeURIComponent((p.effective || p.query) + ' shorts') + '">Искать в YouTube ↗</a></div></div>') + (rows.length > limit ? '<div class="space"></div>' + btn('Показать ещё', 'limit+=15;cards()') : '') + '<div class="space"></div><div class="row">' + btn('Идея без референса', 'draft()', 'ghost', 'plus') + (p.hidden.length ? btn('Вернуть скрытые (' + p.hidden.length + ')', "api(\'restore\')", 'ghost') : '') + '</div>';
+}
+
+// Live results keep source and performance separate from the suggested script.
+function feedWorkspace(msg) {
+    if (p.blank && !p.videos.length && !p.handles?.length && !p.hidden.length) {
+        app.innerHTML=heading('Ролики','',btn('Добавить ссылку','add()','','link')) +
+           panelStart('Сначала выберите аккаунты','Найдите публичные профили по теме или добавьте ссылку на ролик вручную.',
+             btn('Найти аккаунты','newTopic()','primary','search')+btn('Импорт CSV','csvDialog()'));
+        return;
+    }
+    const hasVideos = p.videos.some(v=>!p.hidden.includes(v.url));
+    const query = encodeURIComponent('site:instagram.com/reel/ '+(p.effective||p.query));
+    const search = `<button type="button" class="primary" onclick="refresh()" ${busy()?'disabled':''}>
+        ${icon('search')}${busy()?'Ищем ролики…':'Искать ролики'}</button>`;
+    const header = heading('Ролики','',btn('Добавить ссылку','add()','','link')+search);
+    const status = busy()||p.last||state.warning?`<p class="note feed-notice" role="status">${esc(msg)}</p>`:'';
+    const helpers=`<div class="feed-tools">
+        <a class="source" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${query}">Reels в Google${icon('out')}</a>
+        <a class="source" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${encodeURIComponent((p.effective||p.query)+' shorts')}">Shorts в YouTube${icon('out')}</a>
+        ${btn('Импорт CSV','csvDialog()','ghost','down')}
+        ${p.hidden.length?btn('Вернуть скрытые ('+p.hidden.length+')',"api('restore')",'ghost'):''}
+    </div>`;
+    if (!hasVideos) {
+        const accountList=p.handles||[];
+        const text=state.instagram ?
+          'При поиске проверим доступные публикации выбранных аккаунтов и открытые источники.' :
+          'Поиск проверяет открытые источники. Для автоматического сбора Reels из профилей нужен доступ к Meta.';
+        app.innerHTML = header + status + `<section class="feed-lead">
+            <h2>${busy()?'Проверяем источники':p.last?'Новых роликов не найдено':'В подборке пока нет роликов'}</h2>
+            <p>${text}</p>
+            ${helpers}
+          </section>
+          ${accountList.length ? `<section class="reel-origins">
+            <div class="origin-title"><h2>Reels в Instagram</h2>${btn('Изменить список',p.discovery?"go('discover')":"go('settings')",'ghost','pen')}</div>
+            ${accountList.map(handle=>{
+                const row=p.discovery?.profiles.find(r=>r.username===handle) || {name:handle,username:handle};
+                return `<a class="reel-account" href="https://www.instagram.com/${encodeURIComponent(handle)}/reels/" target="_blank" rel="noreferrer noopener">
+                    ${profileArt(row)}
+                    <span><b>@${esc(handle)}</b>${row.name!==handle?`<small>${esc(row.name)}</small>`:''}</span>
+                    <span class="visit-reels">Открыть Reels ${icon('out')}</span></a>`;
+            }).join('')}</section>`:btn('Выбрать аккаунты',"go('discover')",'action','people')}
+          <div class="feed-foot">${btn('Идея без ролика','draft()','ghost','pen')}${btn('Настроить источники',"go('settings')",'ghost','tune')}</div>`;
+        return;
+    }
+    app.innerHTML = header + status + `<div class="feed-filters">
+        <div class="tags">${options()}</div>
+        <div class="line">
+          <div class="search">${icon('search')}<input type="search" aria-label="Поиск по ленте" placeholder="Поиск ролика" value="${esc(term)}" oninput="term=this.value;limit=15;cards()"></div>
+          ${originSwitch()}
+          <select aria-label="Сортировка" id="sort" onchange="sort=this.value;limit=15;cards()">
+            <option value="default">Подборка</option><option value="recent">Сначала новые</option>
+            <option value="growth">По приросту в час</option><option value="top">По просмотрам</option>
+            <option value="reaction">По лайкам</option>
+          </select>
+        </div></div><section id="cards"></section>
+        <div class="feed-foot">${btn('План на неделю','planWeek()','action','grid')}${btn('Идея без ролика','draft()','ghost','pen')}</div>
+        ${helpers}
+        <p class="note">${state.instagram?'Просмотры и реакции доступны не для всех публикаций.':'Для автоматического сбора Reels из профилей нужен доступ к Meta.'}
+         Сравнение с обычным уровнем автора доступно при наличии статистики ещё по 10 его роликам.</p>`;
+    $('#sort').value=sort;
+    cards();
+}
+
+function panelStart(title, description, buttons) {
+    return `<div class="project-start"><h2>${esc(title)}</h2><p>${esc(description)}</p>
+        <div class="row">${buttons}</div></div>`;
+}
+
+function renderVideoList(rows) {
+    const strong = rows.map(v=>({v,perf:signal(v)})).filter(x=>x.perf.outlier)
+        .sort((a,b)=>b.perf.ratio-a.perf.ratio);
+    if (topClipsOnly && !strong.length) topClipsOnly=false;
+    const switches=strong.length?`<div class="clip-tabs">
+        <button type="button" aria-pressed="${!topClipsOnly}" onclick="topClipsOnly=false;limit=15;cards()">Все ролики <span>${rows.length}</span></button>
+        <button type="button" aria-pressed="${topClipsOnly}" onclick="topClipsOnly=true;limit=15;cards()">${icon('rise')}Выше нормы <span>${strong.length}</span></button>
+    </div>`:'';
+    if (topClipsOnly) {
+        // The default order highlights the greatest lift. Respect any explicit sort.
+        rows=sort==='default'?strong.map(x=>x.v):rows.filter(v=>signal(v).outlier);
+    }
+    const lead=sort==='growth'?'<p class="note">Сравниваем два замера с интервалом от 4 до 48 часов. Ролики без пары замеров идут в конце списка.</p>':'';
+    const content=rows.slice(0,limit).map(v=>{
+        const id=v.url.match(/youtube\.com\/watch\?v=([\w-]{11})/);
+        const saved=p.saved[v.url];
+        const picture=id?`<img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${id[1]}/hqdefault.jpg" onload="if(this.naturalWidth>150)this.style.opacity=1">`:'';
+        const perf=signal(v);
+        const higher=perf.outlier ? `<strong class="outperform" title="${esc(perf.text)}">${perf.ratio.toLocaleString('ru-RU',{maximumFractionDigits:1})}× к норме</strong>`:'';
+        let metrics=`<span title="Просмотры">${icon('eye')}${nf(v.views)}</span>`;
+        if (v.likes!=null) metrics+=`<span title="Лайки">${icon('heart')}${nf(v.likes)}</span>`;
+        const provenance = v.origin==='manual'?'Вручную':v.origin==='archive'?'Архив':'Из сети';
+        const caption=[v.source, v.author, v.date?date(v.date):'',provenance].filter(Boolean).join(' · ');
+        return `<article class="clip-row">
+            <a class="video-info" target="_blank" rel="noopener noreferrer" href="${esc(v.url)}">
+                <span class="clip-thumb ${picture?'has-thumbnail':''}">${icon('reels')}${picture}</span>
+                <span class="clip-title"><small>${esc(caption)}</small>
+                <strong>${esc(v.title||v.url)} ${icon('out')}</strong>
+                <span class="clip-metrics">${metrics}${higher}${esc(growth(v)?.text||'')}</span></span>
+            </a><div class="clip-actions">${btn('Сценарий','openIdea('+v.i+')','','pen')}
+            ${btn('', 'pin('+v.i+')','ghost '+(saved?'pinned':''),'save',saved?'Открыть сохранённое':'Сохранить идею')}</div></article>`;
+    }).join('');
+    $('#cards').innerHTML=switches+lead+(content || panelStart('Совпадений нет','Попробуйте выбрать другую площадку или очистить фильтры.',btn('Сбросить фильтры',"go('feed')"))) +
+        (rows.length>limit?btn('Показать ещё','limit+=15;cards()','load-clips','plus'):'');
 }

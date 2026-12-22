@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from projects import initial, merge, observe, HOUR
 from sources import Instagram, item, now, search, related_reels
-from studio import Studio, make_server
+from studio import Studio, make_server, store
 
 
 def video(k, **extra):
@@ -128,6 +128,7 @@ class SearchTests(unittest.TestCase):
             return [], [["Источники", "Недоступны"]], "query"
 
         with tempfile.TemporaryDirectory() as tmp, patch("studio.search", side_effect=fake) as lookup:
+            store(Path(tmp) / 'projects.json', initial())
             app = Studio(tmp)
             for p in app.state["projects"][1:]:
                 p["auto"] = False

@@ -95,7 +95,8 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(channel="chrome", headless=True)
+                browser = pw.chromium.launch(channel="chrome", headless=True,
+                                             args=["--disable-accelerated-video-encode"])
                 try:
                     check(browser.new_page(), "http://" + server.addr + "/", Path(temp))
                     check_files(browser, Path(temp))

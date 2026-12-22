@@ -10,12 +10,15 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webbrowser
 
+from previews import Covers
+
+from workbench import Finder, blank, sync_excluded
 from projects import BASE, HOUR, change, get_project, initial, merge
 from sources import Instagram, now, search
 
 ADDRESS = "127.0.0.1"
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "InstaStudio-Local-1"
-MIME = {".js": "text/javascript", ".css": "text/css"}
+MIME = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 
 
 def load(path):
@@ -47,18 +50,33 @@ def store(path, state):
 class Studio:
     def __init__(self, directory, offline=False, instagram=None):
         self.file = Path(directory) / "projects.json"
-        self.state = load(self.file)
+        self.state = load(self.file) if offline or self.file.exists() else blank()
         self.offline, self.instagram = offline, instagram
         self.pending = set()
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=3)
         self.stopped = threading.Event()
         self.warning = ""
+        self.finder = Finder(self)
+        self.covers = Covers()
+
+    def cover(self, pid, user):
+        if self.offline:
+            return None
+        with self.lock:
+            project = next((p for p in self.state["projects"] if p["id"] == pid), None)
+            if not project:
+                return None
+            source = next((r["source"] for r in project.get("discovery", {}).get("profiles", [])
+                           if r["username"] == user and r["evidence"] == "site"), None)
+        # No project locks during network I/O. Only known website links can be resolved.
+        return self.covers.get(source) if source else None
 
     def snapshot(self):
         with self.lock:
             return {**self.state, "pending": sorted(self.pending), "offline": self.offline,
-                    "instagram": bool(self.instagram), "warning": self.warning}
+                    "instagram": bool(self.instagram), "warning": self.warning,
+                    "searchJob": self.finder.active, "searchConnected": self.finder.connected}
 
     def commit(self, state):
         store(self.file, state)
@@ -68,12 +86,24 @@ class Studio:
     def perform(self, op, data):
         with self.lock:
             pid = data.get("id")
+            if op == "discover":
+                self.finder.begin(data)
+                return self.snapshot()
+            if op == "toggle_profile":
+                self.finder.toggle(data)
+                return self.snapshot()
+            if (op in ("update", "refresh") and self.finder.active
+                    and pid == self.finder.active["id"]):
+                raise ValueError("Дождитесь завершения поиска аккаунтов.")
             if op in ("update", "refresh") and pid in self.pending:
                 raise ValueError("Дождитесь завершения поиска.")
             if op == "refresh" and self.offline:
                 raise ValueError("Включён автономный режим.")
             state = deepcopy(self.state)
             p = change(state, op, data)
+            if op == "update":
+                p.pop("blank", None)
+                sync_excluded(p)
             if op == "refresh":
                 if now() - p.get("last", 0) < 15000:
                     raise ValueError("Повторите поиск через 15 секунд.")
@@ -95,7 +125,11 @@ class Studio:
         pid = project["id"]
         try:
             try:
-                result = search(project, self.instagram)
+                if project.get("discovery") and self.instagram:
+                    rows, log = self.instagram.collect(project)
+                    result = rows, log, project['topic']
+                else:
+                    result = search(project, self.instagram)
             except Exception:
                 result = [], [["Поиск", "Источники недоступны"]], project["query"]
             with self.lock:
@@ -112,7 +146,7 @@ class Studio:
     def tick(self):
         with self.lock:
             for p in self.state["projects"]:
-                if p.get("auto") and now() - p.get("last", 0) >= p.get("interval", 6) * HOUR:
+                if (not self.finder.active or p["id"] != self.finder.active["id"]) and p.get("auto") and now() - p.get("last", 0) >= p.get("interval", 6) * HOUR:
                     self.schedule(p)
 
     def watch(self):
@@ -132,8 +166,10 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, data, code=200, mime="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        photo = mime.startswith("image/")
+        self.send_header("Content-Type", mime if photo or mime.startswith("font/") else mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "private, max-age=900" if photo else "no-store")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -152,10 +188,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({}, 403)
         if self.path == "/data":
             return self.send(self.server.app.snapshot())
+        if self.path.startswith("/cover/"):
+            fields = self.path.split("/")
+            if len(fields) != 4 or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                return self.send({}, 403)
+            item = self.server.app.cover(fields[2], fields[3])
+            if not item:
+                return self.send(b"", 204)
+            return self.send(item[1], mime=item[0])
         if self.path == "/health":
-            return self.send({"service": "instagramolog", "version": 2})
+            return self.send({"service": "instagramolog", "version": 3, "mode": "offline" if self.server.app.offline else "live"})
         if self.path in ("/", "/index.html"):
             page = (BASE / "index.html").read_bytes()
+            if not self.server.app.offline:
+                page = page.replace(b'<script defer src="web/examples.js"></script>', b'')
             return self.send(page.replace(b'data-mode="file"', b'data-mode="server"'), mime="text/html")
         if self.path in self.server.assets:
             path = self.server.assets[self.path]
@@ -213,6 +259,20 @@ def main():
         api = Instagram(os.environ.get("META_ACCESS_TOKEN", "").strip(),
                         os.environ.get("IG_USER_ID", "").strip(),
                         os.environ.get("META_GRAPH_VERSION", "v27.0").strip())
+    if not args.no_browser and not args.offline and not args.instagram and args.data_dir == DEFAULT_DIR:
+        # A second click on START should re-open the existing window.
+        import http.client
+        conn = http.client.HTTPConnection(ADDRESS, args.port, timeout=1)
+        try:
+            conn.request("GET", "/health")
+            health = json.loads(conn.getresponse().read(256))
+            if health == {"service":"instagramolog","version":3,"mode":"live"}:
+                webbrowser.open(f"http://{ADDRESS}:{args.port}/")
+                return
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            conn.close()
     with make_server(args.port, args.data_dir, args.offline, api) as server:
         url = "http://" + server.addr + "/"
         print("Инстаграмолог ·", url, "\nДанные ·", server.app.file, flush=True)

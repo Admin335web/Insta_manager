@@ -9,6 +9,28 @@ const esc = (x)=>String(x ?? '').replace(/[<>"'&]/g, (z)=>({
             '&': '&amp;'
         })[z]);
 const paths = {
+    rise: 'M3 17l6-6 4 4 8-9m-6 0h6v6',
+    list: 'M8 6h13M8 12h13M8 18h13M3 6h.25M3 12h.25M3 18h.25',
+    layers: 'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
+    camera: 'M8 3H16Q21 3 21 8V16Q21 21 16 21H8Q3 21 3 16V8Q3 3 8 3M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17.2 6.8h.15',
+    controls: 'M2 6h4m4 0h12M2 18h12m4 0h4M5 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M14 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+    previous: 'M15 5l-7 7 7 7',
+    next: 'M9 5l7 7-7 7',
+    expand: 'M9 3H3v6M15 3h6v6M3 15v6h6m6 0h6v-6',
+    pin: 'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+    history: 'M3 5v5h5M3.4 10a9 9 0 1 1 .8 6M12 7v5l3 2',
+    globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c5.5 5 5.5 15 0 20-5.5-5-5.5-15 0-20',
+    people: 'M13 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20v-1c0-3 2.8-5 7-5s7 2 7 5v1M16 4a3.6 3.6 0 0 1 0 7m2 4c2.3.5 4 2.1 4 4v1',
+    reels: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M3 9h18M8 3l3 6m3-6 3 6m-7 3 5 2.75-5 2.75Z',
+    idea: 'M9 17c0-4-4-4-4-8a7 7 0 1 1 14 0c0 4-4 4-4 8zM10 21h4m-2-4v-6l-2-2m2 2 2-2',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
+    insert: 'M19 19 5 5M5 16V5h11',
+    up: 'M12 20V4M6 10l6-6 6 6',
+    order: 'M5 6h14M5 11h9M5 16h6',
+    website: 'M11 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6m-9 1L21 3m-7 0h7v7',
+
+    out: 'M7 17L18 6M7 6H18V17',
+    down: 'M12 3V16M6 10L12 16L18 10M4 17V21H20V17',
     logo: 'M4 20V12M10 20V6M16 20V10M22 20V3',
     grid: 'M3 3h7v7H3z M14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     save: 'M6 3H18V21L12 17L6 21Z',
@@ -54,6 +76,13 @@ function show(t, b) {
 dialog.onclick = (e)=>{
     if (e.target === dialog) dialog.close();
 };
+dialog.onkeydown = (e)=>{
+    if (!dialog.open || !dialog.querySelector('.profile-detail') || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
+        e.preventDefault();
+        stepProfile(e.key==='ArrowRight'?1:-1);
+    }
+};
 dialog.onclose = ()=>{
     if (dialog.contains($('#snack'))) document.body.appendChild($('#snack'));
 };
@@ -98,7 +127,9 @@ async function api(action = 'data', body = {}, redraw = true) {
         if (current !== requestId && action === 'data') return false;
         let prev = p?.id, was = p && busy(), last = p?.last;
         state = a;
+        if (!prev && discoveryEnabled()) tab = 'discover';
         const selected = prev && ![
+            'discover',
             'create',
             'select'
         ].includes(action) ? prev : a.selected;
@@ -113,7 +144,12 @@ async function api(action = 'data', body = {}, redraw = true) {
 }
 
 function go(n) {
+    if (discoveryEnabled() && n !== 'discover' && newLookup && !p.blank) {
+        newLookup = false;
+        resetLookup();
+    }
     originFilter = '';
+    topClipsOnly = false;
     if (rendering) return toast('Сначала завершите сборку видео');
     tab = n;
     filter = 'Все';
@@ -125,9 +161,12 @@ function go(n) {
 
 async function selectProject(id) {
     originFilter = '';
+    topClipsOnly = false;
     if (rendering) return;
     editing = '';
-    tab = 'feed';
+    newLookup = false;
+    if (discoveryEnabled()) resetLookup();
+    tab = discoveryEnabled() ? 'discover' : 'feed';
     term = '';
     filter = 'Все';
     sort = 'default';
@@ -135,10 +174,11 @@ async function selectProject(id) {
     await api('select', {
         id
     });
+    if (discoveryEnabled()) scrollTo(0, 0);
 }
 
 function draw() {
-    $('#head').innerHTML = '<div class="logo"><i>' + icon('logo') + '</i>Инстаграмолог</div><nav class="tabs">' + [
+    $('#head').innerHTML = discoveryEnabled() ? accountNav() : '<div class="logo"><i>' + icon('logo') + '</i>Инстаграмолог</div><nav class="tabs">' + [
         [
             'feed',
             'Обзор',
@@ -161,17 +201,27 @@ function draw() {
         ]
     ].map(([k, t, i])=>btn(t, "go(\'" + k + "\')", tab === k ? 'on' : '', i)).join('') + '</nav><div class="project"><select aria-label="Проект" onchange="selectProject(this.value)" ' + (rendering ? 'disabled' : '') + '>' + state.projects.map((x)=>'<option value="' + esc(x.id) + '" ' + (p.id === x.id ? 'selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' + btn('', 'project()', 'square', 'plus', 'Новый проект') + '</div>';
     if (tab !== 'studio') destroyStudio();
+    document.body.classList?.toggle('finder-mode',!!discoveryEnabled());
+    if (tab === 'discover') lookupPage();
     if (tab === 'feed') feed();
     if (tab === 'ideas') savedView();
     if (tab === 'settings') settings();
     if (tab === 'studio') studio();
+    if (STANDALONE && tab === 'feed' && app.insertAdjacentHTML) {
+        app.insertAdjacentHTML('afterbegin','<p class="note" style="font-size:16px;margin-top:22px">Открыт автономный архив. Для поиска Instagram-аккаунтов по теме запустите <b>START.cmd</b> из папки приложения.</p>');
+    }
 }
 
 function heading(t, sub, buttons = '') {
+    if (discoveryEnabled()) {
+        const context = p.blank ? '' : '<p>' + esc(p.name) + '</p>';
+        return '<div class="row title"><div><h1>' + esc(t) + '</h1>' + context + '</div><div class="row">' + buttons + '</div></div>';
+    }
     return '<div class="row title"><div><div class="cap">' + esc(p.name) + '</div><h1>' + t + '</h1><p>' + esc(sub) + '</p></div><div class="row">' + buttons + '</div></div>';
 }
 
 function project() {
+    if (discoveryEnabled()) return newTopic();
     show('Новый проект', '<p>Для старта достаточно темы. Можно искать идеи без бренда и аккаунта.</p><label>Что вас интересует?<input id="newtopic" maxlength="90" placeholder="Например, керамика ручной работы"></label><label>Название проекта<input id="newname" maxlength="50" placeholder="Как тема, если оставить пустым"></label><label>Где искать примеры<input id="newquery" placeholder="Например, pottery studio Japan"></label><label>Рынок проекта<input id="newmarket" placeholder="Страна или аудитория"></label><label class="check"><input type="checkbox" id="newtr" checked>Переводить русский запрос на английский для поиска</label><p class="note">Открытым поисковым сервисам отправляется поисковая фраза или тема, если фраза не задана. Для перевода используется MyMemory. Личные данные не вводите.</p><div class="end">' + btn('Создать и найти', 'create()', 'primary', 'search') + '</div>');
     $('#newtopic').focus();
 }
