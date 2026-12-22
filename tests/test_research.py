@@ -59,12 +59,19 @@ class VideoChecks(unittest.TestCase):
             dict(type='web_search_call',status='completed',action=dict(sources=[dict(url=YT)])),
             dict(type='message',content=[dict(type='output_text',text=json.dumps(dict(results=[
                 dict(url=URL,views=888999),dict(url='https://invalid.example/',likes=1000)])))])])
-        with patch('video_search.public_video',return_value=''), patch('video_search.fetch') as fetch:
+        with patch('video_search.public_video',return_value=''), patch('video_search.youtube_preview'), patch('video_search.fetch') as fetch:
             self.assertEqual(video.gather(response, [], lambda *a:None),[])
             fetch.assert_not_called()
-        rows,plans=video.parse_plans(dict(
-            clips=[dict(ref=1,title='Делаем кружку',views=1),dict(ref=200,title='Нет')],
-            ideas=[story(),dict(story(),ref=999),dict(story(),shots=[])]),[reel()])
+        def result(values):
+            return dict(output=[dict(type='message', content=[dict(type='output_text', text=json.dumps(values))])])
+        hit = dict(ref=1, title='Делаем кружку', subject='Мастер лепит кружку',
+                   match='cover', visual='Глиняная кружка на круге', term='mugs', quote='Making mugs', views=1)
+        scenario = dict(story(), format='Опыт', audience='Гончары', payoff='Получилась кружка')
+        with patch('video_search.respond',side_effect=[
+                result(dict(clips=[hit,dict(hit,ref=200)])),
+                result(dict(ideas=[scenario,dict(scenario,ref=999),dict(scenario,shots=[])]))]):
+            rows=video.evaluate('Кружка','',[(reel(),'fake-image')],'test-only')
+            plans=video.write_ideas('Кружка','','test-only',rows)
         self.assertEqual(len(rows),1)
         self.assertIsNone(rows[0]['views'])
         self.assertEqual(len(plans),1)
@@ -105,7 +112,7 @@ class FlowChecks(unittest.TestCase):
     def test_explicit_search_cached_and_recoverable(self):
         plan=dict(video.parse_script(story()),url=URL)
         with patch('workbench.discover',return_value=dict(profiles=[],checked=3,provider='api')) as sites, \
-                patch('workbench.research',return_value=([reel()],[plan],'')) as run:
+                patch('workbench.research',return_value=([dict(reel(),proof=dict(kind='cover'))],[plan],'')) as run:
             body=dict(topic='Кружки',videos=True)
             self.app.perform('discover',body)
             p=self.finish()

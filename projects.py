@@ -134,6 +134,8 @@ def merge(project, result):
                 continue
             if old.get("provider") == "graph" and row.get("provider") == "reel":
                 old.update(title=row["title"], originalTitle=row.get("originalTitle", row["title"]))
+                if row.get('proof'):
+                    old['proof'] = row['proof']
                 if row.get("experiment"):
                     old["experiment"] = row["experiment"]
                 continue
@@ -205,8 +207,9 @@ def change(state, op, data):
                             for k in ("camera", "voice", "overlay")) for c in cues)):
                     raise ValueError("Проверьте указания для четырёх кадров.")
                 extra["directions"] = [{k: c[k] for k in ("camera", "voice", "overlay")} for c in cues]
-            if script.get("why"):
-                extra["why"] = clean(script["why"], 360)
+            for name in ("why", "format", "payoff", "audience"):
+                if script.get(name):
+                    extra[name] = clean(script[name], 360)
             if re.fullmatch(r"[0-9a-f]{64}", str(script.get("board",""))):
                 extra["board"] = script["board"]
             if url in p["hidden"]:

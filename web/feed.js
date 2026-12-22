@@ -1,18 +1,17 @@
+function sourcesForList() {
+    const sources=new Set(scopedClips().map(v=>v.source));
+    const instagram=sources.has('Instagram') || !p.research?.time;
+    sources.delete('Instagram');
+    return ['Все',...(instagram?['Instagram']:[]),...sources];
+}
+
 function options() {
-    let names = [
-        'Все',
-        'Instagram',
-        ...new Set(p.videos.map((x)=>x.source).filter((k)=>k !== 'Instagram'))
-    ];
+    let names = sourcesForList();
     return names.map((k, i)=>btn(k, 'setFilter(' + i + ')', k === filter ? 'chosen' : '')).join('');
 }
 
 function setFilter(i) {
-    filter = [
-        'Все',
-        'Instagram',
-        ...new Set(p.videos.map((x)=>x.source).filter((k)=>k !== 'Instagram'))
-    ][i];
+    filter = sourcesForList()[i];
     limit = 15;
     $('.tags').innerHTML = options();
     cards();
@@ -23,10 +22,48 @@ function originSwitch() {
     const groups = [["", "Все записи"], ["network", "Из сети"], ["manual", "Вручную"], ["archive", "Архив"]];
     return '<select aria-label="Происхождение" id="originFilter" onchange="originFilter=this.value;limit=15;cards()">' +
         groups.map(([key, name])=>{
-            const total = p.videos.filter(v=>(!key || v.origin === key) && !p.hidden.includes(v.url)).length;
+            const total = scopedClips().filter(v=>(!key || v.origin === key) && !p.hidden.includes(v.url)).length;
             return '<option value="' + key + '" ' + (key === originFilter ? 'selected' : '') + '>' +
                 name + ' · ' + total + '</option>';
         }).join('') + '</select>';
+}
+
+let evidenceFilter='cover';
+function setEvidence(value) {
+    evidenceFilter=value;
+    filter='Все';
+    originFilter=term='';
+    topClipsOnly=false;
+    limit=15;
+    feed();
+}
+
+function scopedClips() {
+    return discoveryEnabled() && p.discovery && p.research?.time ? topicRows(evidenceFilter) : p.videos;
+}
+
+function evidenceTabs() {
+    if (!p.discovery || !p.research?.time) return '';
+    const types=[['cover','Обложка и текст'],['caption','Только текст'],['other','Прочее']];
+    const notes={
+        cover:'Тема видна на обложке и подтверждается текстом публикации. Видео целиком не просматривалось.',
+        caption:'Обложка недоступна. Эти ролики отобраны по описанию и не участвуют в рейтинге и сценариях.',
+        other:'Здесь ручные ссылки, архив и записи без новой проверки. Они не участвуют в подборке по теме.'
+    };
+    return `<div class="evidence-selector" role="group" aria-label="Как подтверждена тема">
+        ${types.map(([key,name])=>`<button type="button" aria-pressed="${evidenceFilter===key}" onclick="setEvidence('${key}')">${name} <span>${topicRows(key).length}</span></button>`).join('')}
+    </div><p class="evidence-note">${notes[evidenceFilter]}</p>`;
+}
+
+async function offTopic(i) {
+    const v=p.videos[i];
+    if (v && await api('hide',{url:v.url,reason:'Не по теме'})) toast('Скрыли ролик. Вернуть его можно внизу списка.');
+}
+
+function proofLine(v) {
+    if (!v.proof || evidenceFilter==='other') return '';
+    return `<span class="proof-copy">${v.proof.visual?`<b>На обложке</b> ${esc(v.proof.visual)}`:esc(v.proof.subject)}</span>
+        <span class="proof-text">«${esc(v.proof.quote)}»</span>`;
 }
 
 function feed() {
@@ -77,10 +114,11 @@ function cover(i) {
 }
 
 function planWeek() {
+    const scope = new Set(scopedClips());
     const visible = p.videos.map((v, i)=>({
             ...v,
             i
-        })).filter((v)=>!p.hidden.includes(v.url) && !p.saved[v.url]);
+        })).filter((v)=>scope.has(p.videos[v.i]) && !p.hidden.includes(v.url) && !p.saved[v.url]);
     const chosen = [], authors = new Set, formats = new Set;
     for (const archive of [false, true]) {
         const ordered = prioritize(visible.filter(v=>(v.origin === "archive") === archive));
@@ -91,14 +129,15 @@ function planWeek() {
             formats.add(mechanic(v));
         }
     }
-    show('План на неделю', '<p>До пяти идей для проекта «' + esc(p.name) + '». План охватывает весь проект. Сначала идут найденные и добавленные видео, затем примеры из архива. Сохранённые и скрытые ролики исключены.</p>' + (chosen.length ? chosen.map((v)=>'<div class="listrow"><div><h3>' + esc(ideaFor(v, 0).title) + '</h3><p>' + esc(ideaFor(v, 0).hook) + '</p><small>' + esc(v.source + ' · ' + v.author + ' · ' + (v.origin === 'archive' ? 'Архив' : date(v.date))) + '</small></div>' + btn('Сценарий', 'openIdea(' + v.i + ')', 'action') + '</div>').join('') : '<p class="notice">Пока нет новых примеров. Можно начать со своей темы.</p>') + '<div class="space"></div>' + btn('Сценарий по теме', 'draft()', '', 'pen'));
+    show('План на неделю', '<p>До пяти идей для проекта «' + esc(p.name) + '». План учитывает выбранный список роликов. Сначала идут найденные и добавленные видео, затем примеры из архива. Сохранённые и скрытые ролики исключены.</p>' + (chosen.length ? chosen.map((v)=>'<div class="listrow"><div><h3>' + esc(ideaFor(v, 0).title) + '</h3><p>' + esc(ideaFor(v, 0).hook) + '</p><small>' + esc(v.source + ' · ' + v.author + ' · ' + (v.origin === 'archive' ? 'Архив' : date(v.date))) + '</small></div>' + btn('Сценарий', 'openIdea(' + v.i + ')', 'action') + '</div>').join('') : '<p class="notice">Пока нет новых примеров. Можно начать со своей темы.</p>') + '<div class="space"></div>' + btn('Сценарий по теме', 'draft()', '', 'pen'));
 }
 
 function cards() {
+    const scope = new Set(scopedClips());
     let rows = p.videos.map((v, i)=>({
             ...v,
             i
-        })).filter((v)=>!p.hidden.includes(v.url) && (!originFilter || v.origin === originFilter) && (filter === 'Все' || v.source === filter) && [
+        })).filter((v)=>scope.has(p.videos[v.i]) && !p.hidden.includes(v.url) && (!originFilter || v.origin === originFilter) && (filter === 'Все' || v.source === filter) && [
             v.title,
             v.author,
             v.format,
@@ -138,16 +177,17 @@ function cards() {
 function feedWorkspace(msg) {
     if (p.blank && !p.videos.length && !p.handles?.length && !p.hidden.length) {
         app.innerHTML=heading('Ролики','',btn('Добавить ссылку','add()','','link')) +
-           panelStart('Сначала выберите аккаунты','Найдите публичные профили по теме или добавьте ссылку на ролик вручную.',
+           panelStart('О чём хотите снять ролик?','Введите тему, чтобы собрать подборку, или добавьте ссылку вручную.',
              btn('Найти аккаунты','newTopic()','primary','search')+btn('Импорт CSV','csvDialog()'));
         return;
     }
     const hasVideos = p.videos.some(v=>!p.hidden.includes(v.url));
+    if (!sourcesForList().includes(filter)) filter='Все';
     const query = encodeURIComponent('site:instagram.com/reel/ '+(p.effective||p.query));
     const search = researchAction() || `<button type="button" class="primary" onclick="refresh()" ${busy()?'disabled':''}>
         ${icon('search')}${busy()?'Ищем ролики…':'Искать ролики'}</button>`;
     const header = heading('Ролики','',btn('Добавить ссылку','add()','','link')+search);
-    const status = researchStatus() + (busy()||(!p.research && p.last)?`<p class="note feed-notice" role="status">${esc(msg)}</p>`:'') + performanceView();
+    const status = researchStatus() + (busy()||(!p.research && p.last)?`<p class="note feed-notice" role="status">${esc(msg)}</p>`:'') + (evidenceFilter==='cover'?performanceView():'');
     const helpers=`<div class="feed-tools">
         ${canResearch()&&!videoJob()?btn('Обновить источники','refresh()','ghost','history'):''}
         <a class="source" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${query}">Reels в Google${icon('out')}</a>
@@ -178,7 +218,7 @@ function feedWorkspace(msg) {
           <div class="feed-foot">${btn('Идея без ролика','draft()','ghost','pen')}${btn('Настроить источники',"go('settings')",'ghost','tune')}</div>`;
         return;
     }
-    app.innerHTML = header + status + `<div class="feed-filters">
+    app.innerHTML = header + status + evidenceTabs() + `<div class="feed-filters">
         <div class="tags">${options()}</div>
         <div class="line">
           <div class="search">${icon('search')}<input type="search" aria-label="Поиск по ленте" placeholder="Поиск ролика" value="${esc(term)}" oninput="term=this.value;limit=15;cards()"></div>
@@ -218,23 +258,31 @@ function renderVideoList(rows) {
     const content=rows.slice(0,limit).map(v=>{
         const id=v.url.match(/youtube\.com\/watch\?v=([\w-]{11})/);
         const saved=p.saved[v.url];
+        const write=v.proof && state.searchConnected && !saved && !videoPlan(v);
         const picture=id?`<img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${id[1]}/hqdefault.jpg" onload="if(this.naturalWidth>150)this.style.opacity=1">`:'';
         const perf=signal(v);
         const higher=perf.outlier ? `<strong class="outperform" title="${esc(perf.text)}">${perf.ratio.toLocaleString('ru-RU',{maximumFractionDigits:1})}× к норме</strong>`:'';
         let metrics=`<span title="Просмотры">${icon('eye')}${nf(v.views)}</span>`;
         if (v.likes!=null) metrics+=`<span title="Лайки">${icon('heart')}${filmCount(v,'likes')}</span>`;
         if (v.comments!=null) metrics+=`<span title="Комментарии">Комм. ${filmCount(v,'comments')}</span>`;
-        const provenance = v.origin==='manual'?'Вручную':v.origin==='archive'?'Архив':v.provider==='reel'?'Reel':v.provider==='shorts'?'Shorts':'Из сети';
+        const provenance = v.origin==='manual'?'Вручную':v.origin==='archive'?'Архив':v.provider==='reel'?'Reel':v.provider==='shorts'?'Shorts':v.provider==='youtube'?'Видео':'Из сети';
         const caption=[v.source, v.author, v.date?date(v.date):'',provenance].filter(Boolean).join(' · ');
         return `<article class="clip-row">
             <a class="video-info" target="_blank" rel="noopener noreferrer" href="${esc(v.url)}">
                 <span class="clip-thumb ${picture?'has-thumbnail':''}">${icon('reels')}${picture}</span>
                 <span class="clip-title"><small>${esc(caption)}</small>
                 <strong>${esc(v.title||v.url)} ${icon('out')}</strong>
+                ${proofLine(v)}
                 <span class="clip-metrics">${metrics}${higher}${esc(growth(v)?.text||'')}</span></span>
-            </a><div class="clip-actions">${btn('Сценарий','openIdea('+v.i+')','','pen')}
-            ${btn('', 'pin('+v.i+')','ghost '+(saved?'pinned':''),'save',saved?'Открыть сохранённое':'Сохранить идею')}</div></article>`;
+            </a><div class="clip-actions">${v.proof?btn('Не по теме','offTopic('+v.i+')','ghost reject'):''}
+            ${btn(write?'Написать сценарий':'Сценарий','openIdea('+v.i+')','','pen')}
+            ${write?'':btn('', 'pin('+v.i+')','ghost '+(saved?'pinned':''),'save',saved?'Открыть сохранённое':'Сохранить идею')}</div></article>`;
     }).join('');
-    $('#cards').innerHTML=switches+lead+(content || panelStart('Совпадений нет','Попробуйте выбрать другую площадку или очистить фильтры.',btn('Сбросить фильтры',"go('feed')"))) +
+    const none=p.research?.time && !scopedClips().length;
+    const captionOnly=none && evidenceFilter==='cover' && topicRows('caption').length;
+    const empty=none?panelStart('Здесь пока нет роликов',captionOnly?'Нашли описания по теме. Проверьте сами, что в кадре.':'Можно перейти к идеям или выбрать другой список.',
+        captionOnly?btn('Показать по тексту',"setEvidence('caption')"):btn('К идеям',"go('ideas')")):
+        panelStart('Совпадений нет','Попробуйте выбрать другую площадку или очистить фильтры.',btn('Сбросить фильтры','setEvidence(evidenceFilter)'));
+    $('#cards').innerHTML=switches+lead+(content || empty) +
         (rows.length>limit?btn('Показать ещё','limit+=15;cards()','load-clips','plus'):'');
 }

@@ -60,7 +60,7 @@ class Finder:
                 raise ValueError("Откройте поиск ещё раз.")
             empty = next((x for x in state['projects'] if x.get('blank')
                           and not x['videos'] and not x.get('handles') and not x.get('saved')), None)
-            p = change(state, "create", dict(topic=topic, market=market or "За рубежом",
+            p = change(state, "create", dict(topic=topic, market=market or "Все страны",
                                 name=topic + (" · " + market if market else "")))
             p.update(auto=False, discovery=dict(topic=topic, market=market, profiles=[]))
             if empty:
@@ -94,8 +94,10 @@ class Finder:
         with self.studio.lock:
             self.active = {**self.active, "label": label, "done": done, "total": total}
 
-    def video_job(self, p, force=False):
+    def video_job(self, p, force=False, mode="full"):
         """Called under the project lock. Never initiated by timers or by reading history."""
+        if mode not in ("full","more","ideas") or (mode != "full" and not force):
+            raise ValueError("Выберите действие для подборки.")
         if self.active:
             raise ValueError("Уже идёт поиск. Дождитесь его окончания.")
         if (self.studio.offline or not p.get('discovery') or p['id'] in self.studio.pending):
@@ -104,22 +106,23 @@ class Finder:
         age = now() - previous.get('time', 0)
         if not force and not previous.get('error') and age < 24 * HOUR:
             return
-        if age < 15000 and force:
+        if age < 4500 and force and mode == previous.get('action'):
             raise ValueError("Подождите несколько секунд перед повторным разбором.")
         self.connected = bool(key())
         if not self.connected:
             raise ValueError("Для поиска с разбором подключите OpenAI через CONNECT.cmd.")
         self.activate_video(p['id'])
-        self.studio.pool.submit(self.run_video, p['id'])
+        self.studio.pool.submit(self.run_video, p['id'], mode)
 
     def activate_video(self, pid):
         self.active = dict(id=pid, kind='videos', label='Ищем ролики по теме', done=0, total=0)
 
-    def run_video(self, pid):
+    def run_video(self, pid, mode='full'):
         app = self.studio
         try:
             with app.lock:
                 project = deepcopy(get_project(app.state, pid))
+                project['_task'] = mode
             try:
                 token = key()
                 if not token:
@@ -142,7 +145,9 @@ class Finder:
                     # A verified Reel also identifies an author when the initial site search missed them.
                     d = p['discovery']
                     seen = {a['username'] for a in d['profiles']}
-                    for v in rows if not warning else []:
+                    for v in rows:
+                        if v.get('proof',{}).get('kind') != 'cover':
+                            continue
                         name = v['author'].lower().lstrip('@')
                         if (v.get('provider') != 'reel' or name in seen or
                                 len(d['profiles']) >= MAX_PROFILES or len(p['handles']) >= MAX_PROFILES):
@@ -155,12 +160,35 @@ class Finder:
                         d['added'] = d.get('added', 0) + 1
                         if name not in p['handles']:
                             p['handles'].append(name)
-                    urls = [v['url'] for v in rows]
-                    plans = [s for s in plans if not s['url'] or s['url'] in urls]
-                    merge(p, (rows, [['Поиск роликов', len(rows)]], p['discovery']['topic']))
-                    p['research'] = dict(time=now(), urls=urls, ideas=plans, warning=warning)
+                    previous = p.get('research', {})
+                    if previous.get('version') != 2:
+                        previous = {}
+                    if rows:
+                        merge(p, (rows, [['Поиск роликов', len(rows)]], d['topic']))
+                    available = {v['url'] for v in p['videos']}
+                    fresh = [v['url'] for v in rows if v['url'] in available]
+                    urls = list(dict.fromkeys(fresh + [u for u in previous.get('urls', []) if u in available]))
+                    confirmed = {v['url'] for v in p['videos'] if v['url'] in urls
+                                 and v.get('proof', {}).get('kind') == 'cover'}
+                    ideas, titles, hooks, references = [], set(), set(), set()
+                    stamp = now()
+                    for index, plan in enumerate(plans + previous.get('ideas', [])):
+                        link = plan['url']
+                        if link and (link not in confirmed or link in references):
+                            continue
+                        title, hook = plan['title'].casefold(), plan['hook'].casefold()
+                        if title in titles or hook in hooks:
+                            continue
+                        titles.add(title)
+                        hooks.add(hook)
+                        references.add(link)
+                        plan.setdefault('key', stamp * 100 + index)
+                        ideas.append(plan)
+                    p['research'] = dict(version=2, time=stamp, action=mode, urls=urls,
+                                         round=previous.get('round', 0) + int(mode != 'ideas'),
+                                         ideas=ideas[:45], warning=warning, added=len(fresh))
                 app.commit(state)
-                if app.instagram and p.get('handles'):
+                if mode != 'ideas' and app.instagram and p.get('handles'):
                     app.schedule(p)
         except Exception:
             with app.lock:
@@ -203,11 +231,11 @@ class Finder:
                                   time=now(), error="", count=len(incoming),
                                   added=sum(1 for r in profiles if r['username'] not in old_names))
                 app.commit(state)
-                if videos and not failure:
+                if videos:
                     self.activate_video(pid)
                 elif app.instagram and p.get('handles') and not failure:
                     app.schedule(p)
-            if videos and not failure:
+            if videos:
                 self.run_video(pid)
                 return
         except Exception:

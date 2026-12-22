@@ -5,6 +5,11 @@ try { includeVideos = localStorage.getItem('instagramolog-videos') !== 'off'; } 
 
 function setVideoSearch(value) {
     includeVideos = value;
+    const button=$('#find-now');
+    if (button) {
+        button.setAttribute('aria-label',value?'Собрать подборку':'Найти аккаунты');
+        button.innerHTML=value?'Собрать<span> подборку</span>':'Найти<span> аккаунты</span>';
+    }
     try { localStorage.setItem('instagramolog-videos',value?'on':'off'); } catch {}
 }
 
@@ -76,7 +81,7 @@ function accountNav() {
 // An editable query example never launches a paid search.
 const lookupExamples = [
     ['Студии керамики', 'Киото, Япония'],
-    ['Спешелти-кофейни', 'Мельбурн, Австралия'],
+    ['Теплицы', ''],
     ['Ландшафтные дизайнеры', 'Италия']
 ];
 
@@ -111,7 +116,7 @@ function startingPoints() {
          ${history.length>4?btn('Вся история','openHistory()','ghost','history'):''}</section>` : ''}
        <section class="suggestions"><h2>Примеры запросов</h2>
          ${lookupExamples.map(([topic,market],i)=>`<button type="button" onclick="prefillLookup(${i})" title="Подставить в форму">
-           ${icon('search')}<strong>${esc(topic)}</strong><span>${esc(market)}</span>${icon('insert')}</button>`).join('')}
+           ${icon('search')}<strong>${esc(topic)}</strong><span>${esc(market||"Все страны")}</span>${icon('insert')}</button>`).join('')}
        </section></div>`;
 }
 
@@ -123,19 +128,20 @@ function lookupPage() {
     const hasWork = record || running;
     const topic = lookupDraft?.topic ?? record?.topic ?? (!newLookup && !p.blank && p.handles?.length ? p.topic : '');
     const market = lookupDraft?.market ?? record?.market ?? '';
-const header = `<section class="lookup">
-        <h1>${hasWork?'Поиск аккаунтов':'Что ищем в Instagram?'}</h1>
-        ${hasWork?'':'<p class="intro">Укажите тему и страну. Найдём авторов, ролики по теме и идеи для съёмки.</p>'}
+    const full=state.searchConnected && includeVideos;
+    const header = `<section class="lookup">
+        <h1>${hasWork?'Поиск по теме':state.searchConnected?'О чём снимаем?':'Что ищем в Instagram?'}</h1>
+        ${hasWork?'':state.searchConnected?'<p class="intro">Введите тему. Найдём авторов и ролики, напишем сценарии с первым кадром и развязкой.</p>':'<p class="intro">Найдём аккаунты по теме и стране.</p>'}
         <form id="finder" class="lookup-form" oninput="keepLookup()" onsubmit="event.preventDefault();startLookup()">
           <label class="topic-input"><span>Тема</span><span class="lookup-box">${icon('search')}
-            <input aria-label="Тема поиска" autocomplete="off" type="search" id="subject" minlength="2" maxlength="90" required value="${esc(topic)}" placeholder="Тема, авторы или компании" ${running?'readonly':''}></span></label>
+            <input aria-label="Тема поиска" autocomplete="off" type="search" id="subject" minlength="2" maxlength="90" required value="${esc(topic)}" placeholder="Например, теплицы" ${running?'readonly':''}></span></label>
           <label class="market-input"><span>География</span><span class="lookup-box">${icon('pin')}
-            <input aria-label="Страна или город" autocomplete="off" type="search" id="place" maxlength="70" value="${esc(market)}" placeholder="Страна или город" ${running?'readonly':''}></span></label>
-          <button id="find-now" type="submit" class="primary" aria-label="${running?'Идёт поиск':'Найти аккаунты'}" ${job?'disabled':''}>${running?'Ищем…':'Найти<span> аккаунты</span>'}</button>
+            <input aria-label="Страна или город" autocomplete="off" type="search" id="place" maxlength="70" value="${esc(market)}" placeholder="Все страны" ${running?'readonly':''}></span></label>
+          <button id="find-now" type="submit" class="primary" aria-label="${running?'Идёт поиск':full?'Собрать подборку':'Найти аккаунты'}" ${job?'disabled':''}>${running?'Ищем…':full?'Собрать<span> подборку</span>':'Найти<span> аккаунты</span>'}</button>
         </form>
-        ${state.searchConnected?`<label class="with-films"><input type="checkbox" id="with-films" ${includeVideos?'checked':''} ${job?'disabled':''} onchange="setVideoSearch(this.checked)">Сразу найти ролики и идеи</label>`:''}
+        ${state.searchConnected?`<label class="with-films"><input type="checkbox" id="with-films" ${includeVideos?'checked':''} ${job?'disabled':''} onchange="setVideoSearch(this.checked)">Искать ролики и писать сценарии</label>`:''}
         <p class="query-note">${state.searchConnected ?
-            'Поиск и разбор расходуют кредиты OpenAI.' :
+            'Поиск, разбор обложек и сценарии расходуют кредиты OpenAI.' :
             'Поиск через DuckDuckGo, перевод через MyMemory. Для OpenAI запустите CONNECT.cmd.'}</p>
         ${list.length?'<div id="desk-filters"></div>':''}
       </section>`;
@@ -246,6 +252,7 @@ function accountRow(row,i) {
     const reason=esc(row.reason || '');
     const location=esc(row.location || 'Место не указано');
     const url=profileURL(row);
+    const clip=publicClips().find(v=>v.source==='Instagram' && authorName(v)===row.username);
     return `<article class="profile-line">
         <button type="button" class="see-profile" data-open="${i}" onclick="openProfile(${i})"
             aria-label="Подробнее о @${username}" title="Открыть карточку @${username}">
@@ -263,7 +270,8 @@ function accountRow(row,i) {
         </div>
         <div class="profile-tools">
             ${sourceLink(row)}
-            <a class="reels-link" href="${url}reels/" target="_blank" rel="noreferrer noopener" aria-label="Открыть Reels @${username}">${icon('reels')}Reels</a>
+            ${clip?`<a class="reels-link" href="${esc(clip.url)}" target="_blank" rel="noreferrer noopener" title="${esc(clip.title)}">${icon('reels')}По теме</a>`:
+            `<a class="reels-link" href="${url}reels/" target="_blank" rel="noreferrer noopener" aria-label="Открыть Reels @${username}">${icon('reels')}Reels</a>`}
         </div>
     </article>`;
 }

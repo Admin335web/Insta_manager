@@ -149,6 +149,7 @@ function go(n) {
         resetLookup();
     }
     originFilter = '';
+    evidenceFilter = 'cover';
     topClipsOnly = false;
     if (rendering) return toast('Сначала завершите сборку видео');
     tab = n;
@@ -161,6 +162,7 @@ function go(n) {
 
 async function selectProject(id) {
     originFilter = '';
+    evidenceFilter = 'cover';
     topClipsOnly = false;
     if (rendering) return;
     editing = '';

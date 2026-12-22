@@ -7,33 +7,50 @@ function canResearch() {
     return state.searchConnected && p.discovery;
 }
 
-function researchAction() {
+function researchAction(mode='more') {
     if (!canResearch()) return '';
-    const text = videoJob() ? 'Идёт поиск…' : p.research?.time ? 'Обновить разбор' : 'Найти ролики и идеи';
-    return `<button type="button" class="primary" onclick="findVideos()"
-        ${busy()||state.searchJob?'disabled':''}>${icon('search')}${text}</button>`;
+    const ready=p.research?.version===2 && !!p.research?.round;
+    if (!ready && mode!=='ideas') mode='full';
+    const text=videoJob()?'Идёт поиск…':mode==='ideas'?'Ещё сценарии':mode==='more'?'Найти ещё ролики':p.research?.time?'Пересобрать по теме':'Найти ролики и идеи';
+    return `<button type="button" class="primary" onclick="findVideos('${mode}')" ${busy()||state.searchJob?'disabled':''}>
+        ${icon(mode==='ideas'?'idea':'search')}${text}</button>`;
 }
 
 let sendingResearch=false;
-async function findVideos() {
+async function findVideos(mode='full') {
     if (sendingResearch || state.searchJob) return;
     sendingResearch=true;
     try {
-        if (await api('research',{force:!!p.research?.time},false)) go('feed');
+        if (await api('research',{mode,force:!!p.research?.time || mode!=='full'},false)) go(mode==='ideas'?'ideas':'feed');
     } finally { sendingResearch=false; }
 }
 
 function researchStrip() {
     const r=p.research;
-    if (!r?.time && !r?.error) {
-        return canResearch()?`<div class="film-strip"><span>Подберите Reels и Shorts по этой теме</span>${researchAction()}</div>`:'';
+    const error=r?.error||r?.warning;
+    const note=error?`<p class="lookup-error" role="status">${esc(error)}</p>`:'';
+    if (r?.version!==2) {
+        if (!canResearch()) return note;
+        return note+`<div class="film-strip"><span>${r?.time?'В прошлой подборке обложки не проверялись':'Ролики и сценарии по вашей теме'}</span>${researchAction()}</div>`;
     }
-    const count=publicClips().length;
-    return `<div class="film-strip">
-      <span>${r.error?'Не удалось обновить разбор':count?'Ролики по теме':'Идеи по теме'}
-        ${r.time?`<small>${time(r.time)}</small>`:''}</span>
-      <div class="film-links">${btn('Ролики · '+count,"go('feed')",'ghost','reels')}
-      ${btn('Идеи · '+availablePlans().length,"go('ideas')",'ghost','idea')}</div></div>`;
+    const ideas=availablePlans(), covers=publicClips().length, captions=topicRows('caption').length;
+    const idea=ideas.find(q=>!p.saved[planUrl(q)])||ideas[0];
+    return note+`<section class="topic-result">
+      <div class="film-strip">
+        <span>${esc(p.discovery.topic)}<small>${time(r.time)}</small></span>
+        <div class="film-links">
+        ${btn('Ролики · '+covers,"go('feed')",'ghost','reels')}
+        ${btn('Идеи · '+ideas.length,"go('ideas')",'ghost','idea')}</div>
+      </div>
+      ${idea?`<div class="spotlight">
+        <div class="teaser"><small>${esc(idea.format||'План съёмки')} · 20 секунд</small>
+          <h2>${esc(idea.title)}</h2><p>«${esc(idea.hook)}»</p></div>
+        ${btn('Открыть сценарий','proposedIdea('+idea.i+')','action','arrow')}
+      </div>`:''}
+      <div class="result-recap"><span>Совпало по обложке и тексту · ${covers}</span>
+      ${captions?btn('Только по тексту · '+captions,"openCaptions()",'ghost'):''}
+      ${researchAction()}</div>
+    </section>`;
 }
 
 function researchStatus() {
@@ -43,14 +60,24 @@ function researchStatus() {
     const msg=r?.error||r?.warning||state.warning;
     const extra=r?.error && r?.time?' Показан прошлый разбор.':'';
     return (msg?`<p class="lookup-error" role="alert">${esc(msg+extra)}</p>`:'')+
-       (canResearch()?`<p class="analysis-cost">${r?.time?'Разбор от '+time(r.time)+'. Обновление':'Поиск роликов и разбор'} расходует кредиты OpenAI.</p>`:'');
+       (canResearch()?`<p class="analysis-cost">${r?.time?'Подборка от '+time(r.time)+'. ':''}Новые поиски и сценарии расходуют кредиты OpenAI.</p>`:'');
+}
+
+function topicRows(kind) {
+    const excluded=new Set(p.discovery?.excluded||[]);
+    const urls=new Set(p.research?.version===2?p.research.urls:[]);
+    return p.videos.filter(v=>!p.hidden.includes(v.url) &&
+        (v.source!=='Instagram' || v.origin==='manual'|| !excluded.has(authorName(v))) &&
+        (urls.has(v.url) && v.proof ? v.proof.kind : 'other')===kind);
 }
 
 function publicClips() {
-    const excluded=new Set(p.discovery?.excluded||[]);
-    return p.videos.filter(v=>!p.hidden.includes(v.url) && v.origin!=='archive' &&
-        (v.source!=='Instagram' || !excluded.has(authorName(v))) &&
-        (v.source==='Instagram'&&v.url.includes('/reel/') || v.provider==='shorts'));
+    return topicRows('cover');
+}
+
+function openCaptions() {
+    go('feed');
+    setEvidence('caption');
 }
 
 function availablePlans() {
@@ -60,11 +87,11 @@ function availablePlans() {
 }
 
 function planUrl(plan) {
-    return plan.url || 'idea:'+p.id+':'+(p.research.time*10+plan.i);
+    return plan.url || 'idea:'+p.id+':'+(plan.key ?? (p.research.time*10+plan.i));
 }
 
 function videoPlan(v) {
-    return v.proposal || (p.research?.ideas||[]).find(q=>q.url===v.url);
+    return v.proposal || availablePlans().find(q=>q.url && q.url===v.url);
 }
 
 function planScript(plan) {
@@ -131,16 +158,16 @@ function performanceView() {
     const rows=publicClips();
     if (!rows.length && !p.research?.time) return '';
     const charts=['Instagram','YouTube'].map(source=>{
-        const group=rankedGroup(rows.filter(v=>v.source===source));
+        const group=rankedGroup(rows.filter(v=>v.source===source && v.provider!=='youtube'));
         return group?ranking(source,group):'';
     }).filter(Boolean);
     const hasIdeas=availablePlans().length;
     return `<section class="results-review">
-       <div class="review-title"><h2>${charts.length?'Что сработало лучше':'Результат поиска'}</h2>
+       <div class="review-title"><h2>${charts.length?'Лидеры по теме':'Ролики по теме'}</h2>
        ${hasIdeas?btn('Идеи для съёмки · '+hasIdeas,"go('ideas')",'ghost','arrow'):''}</div>
        ${charts.length?`<div class="charts">${charts.join('')}</div>
        <p class="basis">Сравниваем внутри каждой площадки по доступным счётчикам. Суммы за всё время зависят от даты выхода и аудитории. Прочерк означает, что данных нет.</p>`:
-       `<p class="basis">${rows.length?'Для рейтинга нужны хотя бы два ролика одной площадки с общим открытым показателем.':'В этом поиске не удалось подтвердить ролики. Попробуйте более широкую тему.'}</p>`}
+       `<p class="basis">${rows.length?'Для рейтинга нужны хотя бы два ролика одной площадки с общим открытым показателем.':'Пока нет роликов с совпадением и по обложке, и по тексту.'}</p>`}
     </section>`;
 }
 
@@ -148,10 +175,14 @@ function proposalsView(rows) {
     const plans=availablePlans().filter(plan=>!p.saved[planUrl(plan)]);
     const proposals=plans.map(plan=>{
         const v=p.videos.find(x=>x.url===plan.url);
-        const ref=v?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(v.source)} · ${esc(sourceTitle(v))} ${icon('out')}</a>`:'По теме поиска';
-        return `<article class="pitch">
-          <div><h3>${esc(plan.title)}</h3><p class="speech">«${esc(plan.hook)}»</p>
-          <p>${esc(plan.why)}</p><small>${ref}</small></div>
+        const ref=v?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" class="source">По ролику · ${esc(v.source)} · ${esc(sourceTitle(v))} ${icon('out')}</a>`:'По теме «'+esc(p.topic)+'»';
+        return `<article class="pitch pitch-plan">
+          <div class="pitch-copy"><small>${esc(plan.format||'Сценарий')} · 20 сек. · ${ref}</small>
+          <h3>${esc(plan.title)}</h3><p class="speech">«${esc(plan.hook)}»</p>
+          <p><b>Первый кадр</b> ${esc(plan.shots[0])}</p>
+          ${plan.payoff?`<p><b>Развязка</b> ${esc(plan.payoff)}</p>`:''}
+          ${plan.audience?`<p><b>Для кого</b> ${esc(plan.audience)}</p>`:''}
+          <p><b>Почему могут досмотреть</b> ${esc(plan.why)}</p></div>
           ${btn('Открыть сценарий','proposedIdea('+plan.i+')','','pen')}</article>`;
     }).join('');
     const savedRows=rows.map(([url,s],i)=>
@@ -160,11 +191,12 @@ function proposalsView(rows) {
           <small>${time(s.time)}${s.board?' · С иллюстрациями':''}</small></div>
           <div class="row">${btn('Изменить','manage('+i+',0)','','pen')}${btn('Монтаж','manage('+i+',1)','action','film')}
           ${btn('','manage('+i+',2)','ghost','close','Убрать из сохранённых')}</div></article>`).join('');
-    const body=heading('Идеи','',btn('Новый сценарий','blankScript()','primary','plus'));
+    const body=heading('Идеи','',btn('Новый сценарий','blankScript()','','plus')+
+        (canResearch() && p.research?.version===2?researchAction('ideas'):''));
     app.innerHTML = body + researchStatus() +
        (savedRows?`<section class="pitch-list"><h2>В работе</h2>${savedRows}</section>`:'')+
        (proposals?`<section class="pitch-list"><h2>Что снять по теме</h2>
-         <p class="basis">Идеи по заголовкам и описаниям. Приёмы можно проверить на своей аудитории.</p>${proposals}</section>`:'')+
+         <p class="basis">У каждого сюжета четыре кадра с репликами и текстом на экране. У идей по роликам есть ссылка на оригинал.</p>${proposals}</section>`:'')+
        (!proposals && !videoJob() && !savedRows?panelStart('Какая у вас идея?',
           canResearch()?'Подберите примеры по теме или напишите свой сюжет.':'Напишите тему, и ИИ составит план съёмки из четырёх кадров.',
           researchAction() + btn('Найти аккаунты','newTopic()','','search')):'')+

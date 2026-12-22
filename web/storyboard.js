@@ -17,7 +17,7 @@ function readStoryboard() {
         shots:timings.map((_,i)=>field('shot'+i)),stage:'Идея',
         directions:timings.map((_,i)=>({camera:field('camera'+i), voice:field('voice'+i),overlay:field('overlay'+i)}))
     };
-    if (script.why) output.why=script.why;
+    for (const key of ['why','payoff','audience','format']) if (script[key]) output[key]=script[key];
     if (script.board && framesKey(output)===framesKey(script)) output.board=script.board;
     return output;
 }
@@ -67,6 +67,7 @@ function renderStoryboard() {
       ${ref}
       <fieldset><label>Идея<input id="sTitle" maxlength="160" value="${esc(script.title)}" placeholder="О чём снять ролик?"></label>
       <label>Начало ролика<input id="sHook" maxlength="500" value="${esc(script.hook)}" placeholder="Первая фраза"></label>
+      ${script.payoff?`<p class="why-story"><b>Развязка</b> ${esc(script.payoff)}</p>`:''}
       ${script.why?`<p class="why-story"><b>Что проверить</b> ${esc(script.why)}</p>`:''}
       ${compose}
       <div id="drawing-status" role="status"></div>

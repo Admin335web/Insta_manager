@@ -92,7 +92,7 @@ class Studio:
                 self.finder.begin(data)
                 return self.snapshot()
             if op == "research":
-                self.finder.video_job(get_project(self.state, pid), force=data.get('force') is True)
+                self.finder.video_job(get_project(self.state, pid), force=data.get('force') is True, mode=data.get('mode','full'))
                 return self.snapshot()
             if op == "toggle_profile":
                 self.finder.toggle(data)
@@ -171,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, data, code=200, mime="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(code)
+        self.send_header("X-Studio-Version", "topics-2")
         photo = mime.startswith("image/")
         self.send_header("Content-Type", mime if photo or mime.startswith("font/") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "private, max-age=900" if photo else "no-store")

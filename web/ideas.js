@@ -6,6 +6,9 @@ function mechanic(v) {
 
 function ideaFor(v, n) {
     if (!n && discoveryEnabled() && videoPlan(v)) return planScript(videoPlan(v));
+    if (!n && discoveryEnabled() && state.searchConnected && v.proof) {
+        return {title:v.title, hook:'', shots:['','','',''], caption:'', stage:'Идея'};
+    }
     let word = p.topic.split(/[,;·]/)[0].slice(0, 55), what = v.title || word, q = mechanic(v);
     let opts = [
         [
@@ -229,7 +232,7 @@ async function commit(edit) {
 
 async function pin(i) {
     let v = p.videos[i];
-    if (p.saved[v.url]) return editIdea(v);
+    if (p.saved[v.url] || (v.proof && state.searchConnected && !videoPlan(v))) return editIdea(v);
     if (await api('save', {
         url: v.url,
         script: ideaFor(v, 0)

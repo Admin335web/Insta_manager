@@ -140,6 +140,7 @@ def run():
                 from tests.test_research import reel, story
                 from video_search import parse_script
                 first=reel()
+                first['proof']=dict(kind='cover',quote='Making mugs',visual='Кружка на круге',subject='Лепка кружки')
                 other=dict(first,url='https://www.instagram.com/reel/Second12345/',likes=120,approximate=[])
                 plan=dict(parse_script(story()),url=first['url'])
                 with patch('workbench.research',return_value=([first,other],[plan],'')) as videos, \
@@ -149,7 +150,7 @@ def run():
                         patch('storyboards.illustrate',return_value=b'jpeg-test') as painter:
                     page.locator('#with-films').check()
                     page.locator('#subject').fill('Мастерские керамики')
-                    click('Найти аккаунты')
+                    click('Собрать подборку')
                     expect(page.locator('.film-strip')).to_be_visible(timeout=14000)
                     expect(page.locator('.profile-line')).to_have_count(1)
                     click('Ролики')
